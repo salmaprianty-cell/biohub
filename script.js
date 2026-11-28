@@ -70,16 +70,29 @@ async function initSession() {
   if (!session) return;
 
   currentUser = session.user;
-  const { data: profile } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  const { data: profile, error } = await sb
+    .from('profiles')
+    .select('*')
+    .eq('id', currentUser.id)
+    .single();
+
+  if (error || !profile) {
+    console.error('Profile fetch error:', error);
+    return;
+  }
+
   userProfile = profile;
 
   document.getElementById('auth-section').classList.add('hidden');
   document.getElementById('navbar').classList.remove('hidden');
   document.getElementById('portal-section').classList.remove('hidden');
 
-  document.getElementById('user-badge').innerText = `${profile.full_name} • ${profile.role === 'admin' ? 'Admin' : profile.batch + ' Batch'}`;
-  if (profile.role === 'admin') {
-    document.getElementById('admin-nav-btn').classList.remove('hidden');
+  const isAdmin = String(profile.role || '').toLowerCase() === 'admin';
+  document.getElementById('user-badge').innerText =
+    `${profile.full_name} • ${isAdmin ? 'Admin' : profile.batch + ' Batch'}`;
+
+  document.getElementById('admin-nav-btn').classList.toggle('hidden', !isAdmin);
+  if (isAdmin) {
     updateAdminSubjects();
     updateAdminVideoSubjects();
   }
@@ -88,7 +101,6 @@ async function initSession() {
   await loadData();
   switchTab('exams');
 }
-
 function populateSubjectFilters() {
   const subjects = userProfile.role === 'admin'
     ? BATCH_SUBJECTS.Medical
