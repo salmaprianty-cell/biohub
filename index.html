@@ -15,12 +15,12 @@
       <h1 class="text-xl font-bold tracking-tight">Academic Portal</h1>
       <p id="user-badge" class="text-xs text-indigo-200"></p>
     </div>
-    <div class="flex gap-3 items-center">
-      <button onclick="switchTab('exams')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Exams</button>
-      <button onclick="switchTab('videos')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Lectures</button>
-      <button onclick="switchTab('progress')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Progress</button>
-      <button id="admin-nav-btn" onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded bg-amber-500 text-slate-900 font-semibold text-sm">Admin Panel</button>
-      <button onclick="logout()" class="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-sm font-medium">Logout</button>
+    <div id="nav-actions" class="flex gap-3 items-center">
+      <button data-nav-btn onclick="switchTab('exams')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Exams</button>
+      <button data-nav-btn onclick="switchTab('videos')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Lectures</button>
+      <button data-nav-btn onclick="switchTab('progress')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Progress</button>
+      <button id="admin-nav-btn" data-nav-btn onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded bg-amber-500 text-slate-900 font-semibold text-sm">Admin Panel</button>
+      <button data-nav-btn onclick="logout()" class="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-sm font-medium">Logout</button>
     </div>
   </nav>
 
@@ -77,24 +77,26 @@
       <div id="exams-grid" class="grid md:grid-cols-2 gap-4"></div>
     </section>
 
-    <!-- 2. LIVE EXAM INTERFACE -->
+    <!-- 2. LIVE EXAM INTERFACE (LOCKED MODE) -->
     <section id="view-take-exam" class="hidden bg-white p-6 rounded-xl shadow border">
       <div class="sticky top-0 bg-white py-3 border-b flex justify-between items-center z-10 mb-6">
         <div>
           <h2 id="active-exam-title" class="text-xl font-bold text-indigo-700"></h2>
           <p id="active-exam-rules" class="text-xs text-slate-500"></p>
+          <p class="text-xs text-rose-600 font-medium mt-1">
+            Locked Exam: Do not switch tabs, leave the window, or press Back—doing so auto-submits your exam.
+          </p>
         </div>
         <div class="text-right">
-          <span class="text-xs uppercase text-slate-400 block">Time Left</span>
-          <span id="exam-timer" class="text-2xl font-mono font-bold text-rose-600">00:00</span>
+          <span class="text-xs uppercase text-slate-400 block">Time Left (30m)</span>
+          <span id="exam-timer" class="text-2xl font-mono font-bold text-rose-600">30:00</span>
         </div>
       </div>
 
       <div id="exam-questions-container" class="space-y-6"></div>
 
       <div class="mt-8 pt-4 border-t flex justify-end gap-4">
-        <button onclick="cancelExam()" class="px-5 py-2.5 rounded-lg border text-slate-600 hover:bg-slate-100">Exit</button>
-        <button onclick="submitExam()" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Submit Answers</button>
+        <button onclick="submitExam('manual')" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Submit Answers</button>
       </div>
     </section>
 
@@ -138,26 +140,47 @@
       </div>
     </section>
 
-    <!-- 6. ADMIN PANEL (1-CLICK EXAM & VIDEO UPLOADER) -->
+    <!-- 6. ADMIN PANEL (AUTO PROMPT + 1-CLICK EXAM & VIDEO UPLOAD) -->
     <section id="view-admin" class="hidden space-y-8">
       <!-- Upload Exam Card -->
       <div class="bg-white p-6 rounded-xl shadow border">
-        <h2 class="text-xl font-bold text-indigo-700 mb-4">1-Click AI Exam Creator</h2>
+        <h2 class="text-xl font-bold text-indigo-700 mb-4">1-Click AI Exam Creator (Fixed 30 Mins)</h2>
         <div class="grid md:grid-cols-2 gap-4 mb-4">
           <input type="text" id="new-exam-title" placeholder="Exam Title (e.g., Cell Division Quiz 01)" class="border p-2.5 rounded-lg" />
-          <select id="new-exam-batch" onchange="updateAdminSubjects()" class="border p-2.5 rounded-lg bg-white">
+          <select id="new-exam-batch" onchange="onAdminBatchOrSubjectChange()" class="border p-2.5 rounded-lg bg-white">
             <option value="HSC">HSC Batch</option>
             <option value="Medical">Medical Admission Batch</option>
           </select>
-          <select id="new-exam-subject" class="border p-2.5 rounded-lg bg-white"></select>
-          <div class="grid grid-cols-3 gap-2">
-            <input type="number" id="new-exam-duration" value="15" placeholder="Mins" title="Duration in Minutes" class="border p-2.5 rounded-lg" />
-            <input type="number" step="0.25" id="new-exam-pos" value="1" placeholder="+Mark" title="Mark per correct answer" class="border p-2.5 rounded-lg" />
-            <input type="number" step="0.05" id="new-exam-neg" value="0.25" placeholder="-Mark" title="Negative mark per wrong answer" class="border p-2.5 rounded-lg" />
+          <select id="new-exam-subject" onchange="updateGeneratedPrompt()" class="border p-2.5 rounded-lg bg-white"></select>
+          <input type="text" id="new-exam-chapter" oninput="updateGeneratedPrompt()" placeholder="Chapter / Topic (auto-updates JSON prompt)" class="border p-2.5 rounded-lg" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-4">
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">Question Count</label>
+            <input type="number" id="new-exam-count" value="25" min="1" max="200" oninput="updateGeneratedPrompt()" class="w-full border p-2.5 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">Positive Mark (+)</label>
+            <input type="number" step="0.25" id="new-exam-pos" value="1" class="w-full border p-2.5 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">Negative Mark (-)</label>
+            <input type="number" step="0.05" id="new-exam-neg" value="0.25" class="w-full border p-2.5 rounded-lg" />
           </div>
         </div>
-        <textarea id="new-exam-json" rows="6" placeholder='Paste JSON array from Gemini / NotebookLM here...' class="w-full border p-3 rounded-lg font-mono text-xs mb-3"></textarea>
-        <button onclick="publishExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2.5 rounded-lg">Publish Exam in 1-Click</button>
+
+        <!-- Auto-Generated Prompt Box -->
+        <div class="mb-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
+          <div class="flex justify-between items-center mb-2">
+            <label class="text-xs font-bold uppercase text-slate-600">Auto-Generated Gemini Plus JSON Prompt</label>
+            <button type="button" onclick="copyGeneratedPrompt()" class="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium">Copy Prompt</button>
+          </div>
+          <textarea id="generated-json-prompt" rows="7" readonly class="w-full border p-3 rounded-lg font-mono text-xs bg-white"></textarea>
+        </div>
+
+        <textarea id="new-exam-json" rows="6" placeholder='Paste JSON array result from Gemini Plus here...' class="w-full border p-3 rounded-lg font-mono text-xs mb-3"></textarea>
+        <button onclick="publishExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2.5 rounded-lg">Publish 30-Min Exam in 1-Click</button>
       </div>
 
       <!-- Add Unlisted Video Card -->
