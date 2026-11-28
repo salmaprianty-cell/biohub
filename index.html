@@ -3,796 +3,181 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Class Portal</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <style>
-    :root {
-      --bg: #f7f6f2;
-      --surface: #ffffff;
-      --ink: #18181b;
-      --muted: #52525b;
-      --line: #d4d4d8;
-      --accent: #18181b;
-      --accent-ink: #ffffff;
-      --danger: #b91c1c;
-      --ok: #15803d;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-      font-size: 15px;
-      line-height: 1.55;
-    }
-    .container { max-width: 920px; margin: 0 auto; padding: 28px 18px 72px; }
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 16px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--line);
-      margin-bottom: 24px;
-      flex-wrap: wrap;
-    }
-    h1, h2, h3, h4 { margin: 0 0 10px; font-weight: 600; letter-spacing: -0.015em; }
-    h1 { font-size: 20px; }
-    h2 { font-size: 17px; }
-    h3 { font-size: 15px; }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 20px;
-      margin-bottom: 16px;
-    }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    input, select, textarea, button {
-      font: inherit;
-      font-size: 14px;
-      border-radius: 5px;
-      border: 1px solid var(--line);
-      padding: 8px 11px;
-      background: var(--surface);
-      color: var(--ink);
-    }
-    textarea { width: 100%; min-height: 150px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-    button {
-      background: var(--accent);
-      color: var(--accent-ink);
-      border-color: var(--accent);
-      cursor: pointer;
-    }
-    button.ghost {
-      background: transparent;
-      color: var(--ink);
-      border-color: var(--line);
-    }
-    button.active {
-      background: var(--ink);
-      color: var(--accent-ink);
-      border-color: var(--ink);
-    }
-    .muted { color: var(--muted); font-size: 13px; }
-    .tag {
-      font-size: 12px;
-      color: var(--muted);
-      border: 1px solid var(--line);
-      padding: 1px 7px;
-      border-radius: 4px;
-    }
-    .timer { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 16px; }
-    .timer.warn { color: var(--danger); }
-    .choice {
-      display: flex;
-      gap: 8px;
-      align-items: flex-start;
-      padding: 8px 10px;
-      border: 1px solid var(--line);
-      border-radius: 5px;
-      margin-top: 6px;
-      cursor: pointer;
-    }
-    .choice input { margin-top: 3px; }
-    iframe { width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 5px; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
-    th { color: var(--muted); font-weight: 500; }
-    .stat-num { font-size: 20px; font-weight: 600; margin-top: 2px; }
-    .hidden { display: none; }
-  </style>
+  <title>Tuition Portal | Online Exams & Lectures</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
-<div class="container">
-  <header class="topbar">
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen">
+
+  <!-- NAVBAR -->
+  <nav id="navbar" class="hidden bg-indigo-700 text-white px-6 py-4 shadow-md flex justify-between items-center">
     <div>
-      <h1>Class Portal</h1>
-      <div id="status-line" class="muted">Sign in to continue</div>
+      <h1 class="text-xl font-bold tracking-tight">Academic Portal</h1>
+      <p id="user-badge" class="text-xs text-indigo-200"></p>
     </div>
-    <button id="logout-btn" class="ghost hidden" type="button">Sign out</button>
-  </header>
-
-  <!-- AUTH -->
-  <section id="auth-section" class="panel">
-    <h2>Sign in or register</h2>
-    <div class="grid-2" style="margin-bottom: 12px;">
-      <input id="email-input" type="email" placeholder="Email" autocomplete="email" />
-      <input id="password-input" type="password" placeholder="Password (6+ chars)" autocomplete="current-password" />
-      <input id="name-input" type="text" placeholder="Full name (new students)" />
-      <select id="track-input">
-        <option value="hsc">HSC — Biology, Chemistry</option>
-        <option value="medical_admission">Medical Admission — Bio, Chem, Phy, GK, Eng</option>
-      </select>
+    <div class="flex gap-3 items-center">
+      <button onclick="switchTab('exams')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Exams</button>
+      <button onclick="switchTab('videos')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Lectures</button>
+      <button onclick="switchTab('progress')" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-medium">Progress</button>
+      <button id="admin-nav-btn" onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded bg-amber-500 text-slate-900 font-semibold text-sm">Admin Panel</button>
+      <button onclick="logout()" class="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-sm font-medium">Logout</button>
     </div>
-    <div class="row">
-      <button id="login-btn" type="button">Sign in</button>
-      <button id="signup-btn" class="ghost" type="button">Create account</button>
-    </div>
-    <div id="auth-message" class="muted" style="margin-top: 10px;"></div>
-  </section>
+  </nav>
 
-  <!-- APP -->
-  <main id="app-section" class="hidden">
-    <nav class="row" style="margin-bottom: 16px;">
-      <button id="tab-btn-exams" class="ghost" type="button" data-tab="exams">Exams</button>
-      <button id="tab-btn-progress" class="ghost" type="button" data-tab="progress">Progress</button>
-      <button id="tab-btn-lectures" class="ghost" type="button" data-tab="lectures">Lectures</button>
-      <button id="tab-btn-leaderboard" class="ghost hidden" type="button" data-tab="leaderboard">Leaderboard</button>
-      <button id="tab-btn-importer" class="ghost hidden" type="button" data-tab="importer">Importer</button>
-    </nav>
+  <!-- AUTH SCREEN -->
+  <div id="auth-section" class="max-w-md mx-auto mt-16 bg-white p-8 rounded-xl shadow-md border border-slate-200">
+    <h2 class="text-2xl font-bold text-center text-indigo-700 mb-2">Student & Admin Portal</h2>
+    <p class="text-center text-slate-500 text-sm mb-6">Log in or create your batch account</p>
 
-    <div id="subject-bar" class="row" style="margin-bottom: 16px;">
-      <span class="muted">Subject:</span>
-      <select id="subject-select"></select>
+    <div class="flex mb-6 border-b">
+      <button id="tab-login" onclick="toggleAuthMode('login')" class="w-1/2 py-2 font-semibold border-b-2 border-indigo-600 text-indigo-600">Login</button>
+      <button id="tab-signup" onclick="toggleAuthMode('signup')" class="w-1/2 py-2 font-semibold text-slate-400">Register</button>
     </div>
 
-    <!-- EXAMS -->
-    <section id="tab-exams">
-      <div id="exams-list"></div>
-      <div id="exam-box" class="panel hidden">
-        <div class="row" style="justify-content: space-between;">
-          <h2 id="exam-title" style="margin:0;"></h2>
-          <span id="exam-timer" class="timer">00:00</span>
+    <form id="auth-form" class="space-y-4">
+      <div id="signup-fields" class="hidden space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Full Name</label>
+          <input type="text" id="full-name" placeholder="e.g. Arafat Rahman" class="w-full px-3 py-2 border rounded-lg" />
         </div>
-        <div id="exam-meta" class="muted" style="margin-bottom: 14px;"></div>
-        <div id="exam-questions"></div>
-        <div class="row" style="margin-top: 16px;">
-          <button id="submit-exam-btn" type="button">Submit exam</button>
-          <button id="cancel-exam-btn" class="ghost" type="button">Cancel</button>
-        </div>
-      </div>
-      <div id="exam-result" class="panel hidden"></div>
-    </section>
-
-    <!-- PROGRESS -->
-    <section id="tab-progress" class="panel hidden">
-      <h2>Subject summary</h2>
-      <div id="progress-cards" class="grid-3" style="margin-bottom: 20px;"></div>
-      <h3>Past attempts</h3>
-      <div id="progress-list"></div>
-    </section>
-
-    <!-- LECTURES -->
-    <section id="tab-lectures" class="hidden">
-      <div id="lectures-list"></div>
-    </section>
-
-    <!-- LEADERBOARD -->
-    <section id="tab-leaderboard" class="hidden">
-      <div class="panel">
-        <div class="row" style="justify-content: space-between; margin-bottom: 14px;">
-          <h2 style="margin:0;">Student performance</h2>
-          <div class="row">
-            <select id="lb-track">
-              <option value="all">All tracks</option>
-              <option value="hsc">HSC</option>
-              <option value="medical_admission">Medical Admission</option>
-            </select>
-            <select id="lb-exam">
-              <option value="all">All exams</option>
-            </select>
-          </div>
-        </div>
-        <div id="lb-stats" class="grid-3"></div>
-      </div>
-      <div class="panel">
-        <h3>Standings</h3>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Student</th>
-                <th>Track</th>
-                <th>Exams</th>
-                <th>Avg</th>
-                <th>Best</th>
-                <th>Accuracy</th>
-              </tr>
-            </thead>
-            <tbody id="lb-body"></tbody>
-          </table>
+        <div>
+          <label class="block text-sm font-medium mb-1">Select Your Batch</label>
+          <select id="batch-select" class="w-full px-3 py-2 border rounded-lg bg-white">
+            <option value="HSC">HSC Batch (Biology, Chemistry)</option>
+            <option value="Medical">Medical Admission (Bio, Chem, Phy, GK, Eng)</option>
+          </select>
         </div>
       </div>
-      <div class="panel">
-        <h3>Submissions</h3>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Exam</th>
-                <th>Subject</th>
-                <th>Score</th>
-                <th>C / W / S</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody id="sub-body"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
 
-    <!-- TEACHER IMPORTER -->
-    <section id="tab-importer" class="panel hidden">
-      <h2>Import questions (JSON)</h2>
-      <div class="muted" style="margin-bottom: 8px;">Paste JSON array from Gemini or NotebookLM and click import.</div>
-      <textarea id="json-area" placeholder='[{"track":"hsc","subject":"Biology","exam_title":"Set 1","duration_sec":600,"negative_mark":0.25,"question_text":"...","options":["A","B","C","D"],"correct_index":0}]'></textarea>
-      <div class="row" style="margin-top: 10px;">
-        <button id="import-btn" type="button">Import questions</button>
-        <span id="import-msg" class="muted"></span>
+      <div>
+        <label class="block text-sm font-medium mb-1">Email</label>
+        <input type="email" id="email" required placeholder="student@example.com" class="w-full px-3 py-2 border rounded-lg" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Password</label>
+        <input type="password" id="password" required placeholder="Min 6 characters" class="w-full px-3 py-2 border rounded-lg" />
       </div>
 
-      <hr style="border:0; border-top:1px solid var(--line); margin:24px 0;" />
+      <button type="submit" id="auth-submit-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition">Login</button>
+      <p id="auth-msg" class="text-sm text-center text-rose-600 mt-2"></p>
+    </form>
+  </div>
 
-      <h2>Add unlisted YouTube lecture</h2>
-      <div class="grid-2">
-        <select id="lec-track">
-          <option value="hsc">HSC</option>
-          <option value="medical_admission">Medical Admission</option>
+  <!-- MAIN PORTAL CONTAINER -->
+  <main id="portal-section" class="hidden max-w-5xl mx-auto p-6">
+
+    <!-- 1. EXAMS LIST TAB -->
+    <section id="view-exams">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-2xl font-bold">Available Exams</h2>
+        <select id="filter-exam-subject" onchange="renderExams()" class="border px-3 py-2 rounded-lg bg-white text-sm">
+          <option value="ALL">All Subjects</option>
         </select>
-        <select id="lec-subject">
-          <option>Biology</option>
-          <option>Chemistry</option>
-          <option>Physics</option>
-          <option>GK</option>
-          <option>English</option>
-        </select>
-        <input id="lec-title" type="text" placeholder="Lecture title" />
-        <input id="lec-url" type="text" placeholder="YouTube URL or video ID" />
       </div>
-      <div class="row" style="margin-top: 10px;">
-        <button id="add-lec-btn" type="button">Save lecture</button>
-        <span id="lec-msg" class="muted"></span>
+      <div id="exams-grid" class="grid md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- 2. LIVE EXAM INTERFACE -->
+    <section id="view-take-exam" class="hidden bg-white p-6 rounded-xl shadow border">
+      <div class="sticky top-0 bg-white py-3 border-b flex justify-between items-center z-10 mb-6">
+        <div>
+          <h2 id="active-exam-title" class="text-xl font-bold text-indigo-700"></h2>
+          <p id="active-exam-rules" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs uppercase text-slate-400 block">Time Left</span>
+          <span id="exam-timer" class="text-2xl font-mono font-bold text-rose-600">00:00</span>
+        </div>
+      </div>
+
+      <div id="exam-questions-container" class="space-y-6"></div>
+
+      <div class="mt-8 pt-4 border-t flex justify-end gap-4">
+        <button onclick="cancelExam()" class="px-5 py-2.5 rounded-lg border text-slate-600 hover:bg-slate-100">Exit</button>
+        <button onclick="submitExam()" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Submit Answers</button>
       </div>
     </section>
-  </main>
-</div>
 
-<script>
-  const SUPABASE_URL = "https://liuoamrlslqvqqajgfox.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_0aW-JUeesWjOApwqDkzMBg__mV3LJoC";
+    <!-- 3. EXAM RESULT & EXPLANATION VIEW -->
+    <section id="view-exam-result" class="hidden bg-white p-6 rounded-xl shadow border">
+      <div id="result-summary-box" class="p-6 rounded-xl bg-indigo-50 border border-indigo-100 mb-6 text-center"></div>
+      <h3 class="text-lg font-bold mb-4">Answer Review & Explanations</h3>
+      <div id="result-review-container" class="space-y-4"></div>
+      <button onclick="switchTab('exams')" class="mt-6 px-5 py-2.5 bg-indigo-600 text-white rounded-lg">Back to Exams</button>
+    </section>
 
-  const SUBJECTS_BY_TRACK = {
-    hsc: ["All", "Biology", "Chemistry"],
-    medical_admission: ["All", "Biology", "Chemistry", "Physics", "GK", "English"],
-    teacher: ["All", "Biology", "Chemistry", "Physics", "GK", "English"]
-  };
-
-  let sb = null;
-  let user = null;
-  let profile = null;
-  let exams = [];
-  let lectures = [];
-  let attempts = [];
-  let profiles = [];
-  let currentExam = null;
-  let currentQuestions = [];
-  let timerId = null;
-  let secondsLeft = 0;
-
-  function boot() {
-    try {
-      if (!window.supabase || typeof window.supabase.createClient !== "function") {
-        document.getElementById("auth-message").textContent = "Supabase library failed to load. Check internet connection.";
-        return;
-      }
-      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      bindEvents();
-      checkSession();
-    } catch (err) {
-      document.getElementById("auth-message").textContent = "Init error: " + err.message;
-    }
-  }
-
-  function bindEvents() {
-    document.getElementById("login-btn").addEventListener("click", handleLogin);
-    document.getElementById("signup-btn").addEventListener("click", handleSignup);
-    document.getElementById("logout-btn").addEventListener("click", handleLogout);
-    document.getElementById("subject-select").addEventListener("change", renderLists);
-    document.getElementById("submit-exam-btn").addEventListener("click", submitExam);
-    document.getElementById("cancel-exam-btn").addEventListener("click", cancelExam);
-    document.getElementById("import-btn").addEventListener("click", importJson);
-    document.getElementById("add-lec-btn").addEventListener("click", saveLecture);
-    document.getElementById("lb-track").addEventListener("change", renderLeaderboard);
-    document.getElementById("lb-exam").addEventListener("change", renderLeaderboard);
-
-    document.querySelectorAll("[data-tab]").forEach(btn => {
-      btn.addEventListener("click", () => openTab(btn.getAttribute("data-tab")));
-    });
-
-    sb.auth.onAuthStateChange((_event, session) => {
-      if (session && session.user) {
-        if (!user || user.id !== session.user.id) loadUser(session.user);
-      } else {
-        showAuth();
-      }
-    });
-  }
-
-  async function checkSession() {
-    try {
-      const { data } = await sb.auth.getSession();
-      if (data && data.session && data.session.user) {
-        await loadUser(data.session.user);
-      } else {
-        showAuth();
-      }
-    } catch (err) {
-      document.getElementById("auth-message").textContent = err.message;
-    }
-  }
-
-  function showAuth() {
-    clearInterval(timerId);
-    user = null;
-    profile = null;
-    document.getElementById("auth-section").classList.remove("hidden");
-    document.getElementById("app-section").classList.add("hidden");
-    document.getElementById("logout-btn").classList.add("hidden");
-    document.getElementById("status-line").textContent = "Sign in to continue";
-  }
-
-  async function handleSignup() {
-    const email = document.getElementById("email-input").value.trim();
-    const password = document.getElementById("password-input").value;
-    const full_name = document.getElementById("name-input").value.trim() || "Student";
-    const track = document.getElementById("track-input").value;
-    const msg = document.getElementById("auth-message");
-
-    const { data, error } = await sb.auth.signUp({ email, password });
-    if (error) { msg.textContent = error.message; return; }
-    if (data && data.user) {
-      const { error: pErr } = await sb.from("profiles").insert({ id: data.user.id, full_name, track });
-      if (pErr) { msg.textContent = pErr.message; return; }
-      msg.textContent = "Registered.";
-      await loadUser(data.user);
-    }
-  }
-
-  async function handleLogin() {
-    const email = document.getElementById("email-input").value.trim();
-    const password = document.getElementById("password-input").value;
-    const msg = document.getElementById("auth-message");
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) msg.textContent = error.message;
-  }
-
-  async function handleLogout() {
-    clearInterval(timerId);
-    await sb.auth.signOut();
-  }
-
-  async function loadUser(authUser) {
-    user = authUser;
-    const { data: prof } = await sb.from("profiles").select("*").eq("id", authUser.id).single();
-    profile = prof || { full_name: authUser.email, track: "hsc" };
-
-    const isTeacher = profile.track === "teacher";
-    document.getElementById("auth-section").classList.add("hidden");
-    document.getElementById("app-section").classList.remove("hidden");
-    document.getElementById("logout-btn").classList.remove("hidden");
-    document.getElementById("status-line").textContent = profile.full_name + " · " + profile.track.replace("_", " ");
-
-    document.getElementById("tab-btn-leaderboard").classList.toggle("hidden", !isTeacher);
-    document.getElementById("tab-btn-importer").classList.toggle("hidden", !isTeacher);
-
-    const subs = SUBJECTS_BY_TRACK[profile.track] || ["All"];
-    document.getElementById("subject-select").innerHTML = subs.map(s => `<option value="${s}">${s}</option>`).join("");
-
-    await refreshData();
-    openTab("exams");
-  }
-
-  async function refreshData() {
-    const [exRes, lecRes, attRes] = await Promise.all([
-      sb.from("exams").select("*").order("created_at", { ascending: false }),
-      sb.from("lectures").select("*").order("created_at", { ascending: false }),
-      sb.from("exam_attempts").select("*, exams(title, subject, track)").order("submitted_at", { ascending: false })
-    ]);
-    exams = exRes.data || [];
-    lectures = lecRes.data || [];
-    attempts = attRes.data || [];
-
-    if (profile && profile.track === "teacher") {
-      const pRes = await sb.from("profiles").select("*");
-      profiles = pRes.data || [];
-      const lbExam = document.getElementById("lb-exam");
-      const prevExam = lbExam.value;
-      lbExam.innerHTML = `<option value="all">All exams</option>` +
-        exams.map(e => `<option value="${e.id}">${e.title}</option>`).join("");
-      if ([...lbExam.options].some(o => o.value === prevExam)) lbExam.value = prevExam;
-    }
-
-    renderLists();
-    renderProgress();
-    if (profile && profile.track === "teacher") renderLeaderboard();
-  }
-
-  function openTab(tabName) {
-    ["exams", "progress", "lectures", "leaderboard", "importer"].forEach(name => {
-      document.getElementById("tab-" + name).classList.toggle("hidden", name !== tabName);
-      const btn = document.getElementById("tab-btn-" + name);
-      if (btn) btn.classList.toggle("active", name === tabName);
-    });
-    const showFilter = tabName === "exams" || tabName === "lectures";
-    document.getElementById("subject-bar").classList.toggle("hidden", !showFilter);
-  }
-
-  function renderLists() {
-    const sub = document.getElementById("subject-select").value || "All";
-    const filteredExams = sub === "All" ? exams : exams.filter(e => e.subject === sub);
-    const filteredLectures = sub === "All" ? lectures : lectures.filter(l => l.subject === sub);
-
-    const exEl = document.getElementById("exams-list");
-    if (!filteredExams.length) {
-      exEl.innerHTML = `<div class="panel muted">No exams for this filter.</div>`;
-    } else {
-      exEl.innerHTML = filteredExams.map(e => `
-        <div class="panel row" style="justify-content:space-between;">
-          <div>
-            <div class="row" style="gap:6px; margin-bottom:4px;">
-              <span class="tag">${e.subject}</span>
-              ${profile.track === "teacher" ? `<span class="tag">${e.track.replace("_", " ")}</span>` : ""}
-            </div>
-            <h3 style="margin:0;">${e.title}</h3>
-            <div class="muted">${Math.round(e.duration_sec / 60)} min · Negative mark: -${e.negative_mark}</div>
-          </div>
-          <button type="button" onclick="startExam('${e.id}')">Start</button>
-        </div>
-      `).join("");
-    }
-
-    const lecEl = document.getElementById("lectures-list");
-    if (!filteredLectures.length) {
-      lecEl.innerHTML = `<div class="panel muted">No lectures for this filter.</div>`;
-    } else {
-      lecEl.innerHTML = filteredLectures.map(l => {
-        const vid = parseYouTubeId(l.youtube_url);
-        return `
-          <div class="panel">
-            <div class="row" style="gap:6px; margin-bottom:4px;">
-              <span class="tag">${l.subject}</span>
-              ${profile.track === "teacher" ? `<span class="tag">${l.track.replace("_", " ")}</span>` : ""}
-            </div>
-            <h3 style="margin:0;">${l.title}</h3>
-            ${vid ? `<iframe src="https://www.youtube-nocookie.com/embed/${vid}" allowfullscreen></iframe>` : `<div class="muted">Invalid YouTube URL</div>`}
-          </div>
-        `;
-      }).join("");
-    }
-  }
-
-  function parseYouTubeId(url) {
-    if (!url) return null;
-    const clean = url.trim();
-    if (/^[a-zA-Z0-9_-]{11}$/.test(clean)) return clean;
-    const m = clean.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
-    return m ? m[1] : null;
-  }
-
-  async function startExam(examId) {
-    const exam = exams.find(e => e.id === examId);
-    if (!exam) return;
-    const { data: qs, error } = await sb.from("questions").select("*").eq("exam_id", examId);
-    if (error || !qs || !qs.length) {
-      alert("No questions in this exam.");
-      return;
-    }
-
-    currentExam = exam;
-    currentQuestions = qs;
-    secondsLeft = Number(exam.duration_sec || 600);
-
-    document.getElementById("exam-result").classList.add("hidden");
-    document.getElementById("exam-box").classList.remove("hidden");
-    document.getElementById("exam-title").textContent = exam.title;
-    document.getElementById("exam-meta").textContent = `${exam.subject} · ${qs.length} questions · -${exam.negative_mark} per wrong answer`;
-
-    document.getElementById("exam-questions").innerHTML = qs.map((q, i) => `
-      <div style="padding: 12px 0; border-bottom: 1px solid var(--line);">
-        <div><strong>${i + 1}.</strong> ${q.question_text}</div>
-        ${(q.options || []).map((opt, idx) => `
-          <label class="choice">
-            <input type="radio" name="q_${q.id}" value="${idx}" />
-            <span>${opt}</span>
-          </label>
-        `).join("")}
+    <!-- 4. VIDEO LECTURES TAB -->
+    <section id="view-videos" class="hidden">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-2xl font-bold">Lecture Videos</h2>
+        <select id="filter-video-subject" onchange="renderVideos()" class="border px-3 py-2 rounded-lg bg-white text-sm">
+          <option value="ALL">All Subjects</option>
+        </select>
       </div>
-    `).join("");
+      <div id="videos-grid" class="grid md:grid-cols-2 gap-6"></div>
+    </section>
 
-    clearInterval(timerId);
-    renderClock();
-    timerId = setInterval(() => {
-      secondsLeft -= 1;
-      renderClock();
-      if (secondsLeft <= 0) {
-        clearInterval(timerId);
-        submitExam();
-      }
-    }, 1000);
-  }
-
-  function renderClock() {
-    const s = Math.max(0, secondsLeft);
-    const mm = String(Math.floor(s / 60)).padStart(2, "0");
-    const ss = String(s % 60).padStart(2, "0");
-    const el = document.getElementById("exam-timer");
-    el.textContent = `${mm}:${ss}`;
-    el.classList.toggle("warn", secondsLeft <= 60);
-  }
-
-  function cancelExam() {
-    clearInterval(timerId);
-    currentExam = null;
-    document.getElementById("exam-box").classList.add("hidden");
-  }
-
-  async function submitExam() {
-    if (!currentExam) return;
-    clearInterval(timerId);
-
-    let correct = 0, wrong = 0, skipped = 0;
-    const review = currentQuestions.map((q, i) => {
-      const checked = document.querySelector(`input[name="q_${q.id}"]:checked`);
-      const pick = checked ? Number(checked.value) : -1;
-      const right = pick === Number(q.correct_index);
-      if (pick === -1) skipped += 1;
-      else if (right) correct += 1;
-      else wrong += 1;
-
-      const note = pick === -1
-        ? "Skipped"
-        : right
-          ? `<span style="color:var(--ok)">Correct</span>`
-          : `<span style="color:var(--danger)">Wrong (${q.options[pick]})</span>`;
-
-      return `<div style="padding:7px 0; border-bottom:1px solid var(--line); font-size:13px;">
-        <strong>${i + 1}.</strong> ${q.question_text}<br/>
-        ${note} · Answer: ${q.options[q.correct_index]}
-      </div>`;
-    }).join("");
-
-    const penalty = wrong * Number(currentExam.negative_mark || 0);
-    const score = Number((correct - penalty).toFixed(2));
-
-    await sb.from("exam_attempts").insert({
-      user_id: user.id,
-      exam_id: currentExam.id,
-      score,
-      correct_count: correct,
-      wrong_count: wrong,
-      unanswered_count: skipped
-    });
-
-    document.getElementById("exam-box").classList.add("hidden");
-    const res = document.getElementById("exam-result");
-    res.classList.remove("hidden");
-    res.innerHTML = `
-      <h2>${currentExam.title} — Score: ${score} / ${currentQuestions.length}</h2>
-      <div class="muted">Correct: ${correct} · Wrong: ${wrong} (-${penalty.toFixed(2)}) · Skipped: ${skipped}</div>
-      <details style="margin-top:12px;">
-        <summary style="cursor:pointer;">Answer key</summary>
-        <div style="margin-top:8px;">${review}</div>
-      </details>
-    `;
-
-    currentExam = null;
-    await refreshData();
-  }
-
-  function renderProgress() {
-    const mine = attempts.filter(a => a.user_id === user.id);
-    const map = {};
-    for (const a of mine) {
-      const s = (a.exams && a.exams.subject) || "General";
-      if (!map[s]) map[s] = { n: 0, sum: 0 };
-      map[s].n += 1;
-      map[s].sum += Number(a.score || 0);
-    }
-
-    const keys = Object.keys(map);
-    document.getElementById("progress-cards").innerHTML = keys.length
-      ? keys.map(s => `
-          <div class="panel" style="margin:0;">
-            <div class="muted">${s}</div>
-            <div class="stat-num">${(map[s].sum / map[s].n).toFixed(2)}</div>
-            <div class="muted">avg across ${map[s].n} exam(s)</div>
-          </div>
-        `).join("")
-      : `<div class="muted">No exam attempts yet.</div>`;
-
-    document.getElementById("progress-list").innerHTML = mine.length
-      ? mine.map(a => `
-          <div style="padding:8px 0; border-bottom:1px solid var(--line);">
-            <strong>${(a.exams && a.exams.title) || "Exam"}</strong> <span class="tag">${(a.exams && a.exams.subject) || ""}</span>
-            <div class="muted">Score: ${a.score} · C: ${a.correct_count} · W: ${a.wrong_count} · ${new Date(a.submitted_at).toLocaleDateString()}</div>
-          </div>
-        `).join("")
-      : `<div class="muted">Nothing recorded yet.</div>`;
-  }
-
-  function renderLeaderboard() {
-    const trFilter = document.getElementById("lb-track").value;
-    const exFilter = document.getElementById("lb-exam").value;
-    const pMap = new Map(profiles.map(p => [p.id, p]));
-
-    const rows = attempts.filter(a => {
-      const st = pMap.get(a.user_id);
-      if (!st || st.track === "teacher") return false;
-      if (trFilter !== "all" && st.track !== trFilter) return false;
-      if (exFilter !== "all" && a.exam_id !== exFilter) return false;
-      return true;
-    });
-
-    const studentCount = profiles.filter(p => p.track !== "teacher" && (trFilter === "all" || p.track === trFilter)).length;
-    const avgScore = rows.length
-      ? (rows.reduce((acc, r) => acc + Number(r.score || 0), 0) / rows.length).toFixed(2)
-      : "0.00";
-
-    document.getElementById("lb-stats").innerHTML = `
-      <div class="panel" style="margin:0;"><div class="muted">Students</div><div class="stat-num">${studentCount}</div></div>
-      <div class="panel" style="margin:0;"><div class="muted">Attempts</div><div class="stat-num">${rows.length}</div></div>
-      <div class="panel" style="margin:0;"><div class="muted">Class Avg</div><div class="stat-num">${avgScore}</div></div>
-    `;
-
-    const agg = new Map();
-    for (const r of rows) {
-      if (!agg.has(r.user_id)) {
-        agg.set(r.user_id, { count: 0, sum: 0, best: -Infinity, c: 0, tot: 0 });
-      }
-      const item = agg.get(r.user_id);
-      const sc = Number(r.score || 0);
-      item.count += 1;
-      item.sum += sc;
-      if (sc > item.best) item.best = sc;
-      item.c += Number(r.correct_count || 0);
-      item.tot += Number(r.correct_count || 0) + Number(r.wrong_count || 0);
-    }
-
-    const leaders = [...agg.entries()].map(([uid, s]) => ({
-      st: pMap.get(uid) || { full_name: "Student", track: "hsc" },
-      count: s.count,
-      avg: s.sum / s.count,
-      best: s.best,
-      acc: s.tot ? Math.round((s.c / s.tot) * 100) : 0
-    })).sort((a, b) => b.avg - a.avg);
-
-    document.getElementById("lb-body").innerHTML = leaders.length
-      ? leaders.map((l, idx) => `
-          <tr>
-            <td>${idx + 1}</td>
-            <td>${l.st.full_name}</td>
-            <td>${l.st.track.replace("_", " ")}</td>
-            <td>${l.count}</td>
-            <td><strong>${l.avg.toFixed(2)}</strong></td>
-            <td>${l.best.toFixed(2)}</td>
-            <td>${l.acc}%</td>
-          </tr>
-        `).join("")
-      : `<tr><td colspan="7" class="muted">No attempts for selection.</td></tr>`;
-
-    document.getElementById("sub-body").innerHTML = rows.length
-      ? rows.slice(0, 60).map(r => {
-          const st = pMap.get(r.user_id);
-          return `
+    <!-- 5. SUBJECT-WISE PROGRESS TAB -->
+    <section id="view-progress" class="hidden">
+      <h2 class="text-2xl font-bold mb-6">Subject-Wise Performance</h2>
+      <div id="subject-stats-grid" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8"></div>
+      <h3 class="text-lg font-bold mb-3">Recent Exam History</h3>
+      <div class="bg-white rounded-xl shadow border overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-100 border-b">
             <tr>
-              <td>${st ? st.full_name : "Student"}</td>
-              <td>${(r.exams && r.exams.title) || "Exam"}</td>
-              <td>${(r.exams && r.exams.subject) || ""}</td>
-              <td><strong>${r.score}</strong></td>
-              <td>${r.correct_count} / ${r.wrong_count} / ${r.unanswered_count}</td>
-              <td class="muted">${new Date(r.submitted_at).toLocaleDateString()}</td>
+              <th class="p-3">Subject</th>
+              <th class="p-3">Correct</th>
+              <th class="p-3">Wrong</th>
+              <th class="p-3">Score</th>
+              <th class="p-3">Date</th>
             </tr>
-          `;
-        }).join("")
-      : `<tr><td colspan="6" class="muted">No submissions yet.</td></tr>`;
-  }
+          </thead>
+          <tbody id="history-table-body"></tbody>
+        </table>
+      </div>
+    </section>
 
-  async function importJson() {
-    const msg = document.getElementById("import-msg");
-    try {
-      const raw = document.getElementById("json-area").value.trim();
-      const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-      const list = JSON.parse(cleaned);
-      if (!Array.isArray(list) || !list.length) throw new Error("Expected a non-empty JSON array.");
+    <!-- 6. ADMIN PANEL (1-CLICK EXAM & VIDEO UPLOADER) -->
+    <section id="view-admin" class="hidden space-y-8">
+      <!-- Upload Exam Card -->
+      <div class="bg-white p-6 rounded-xl shadow border">
+        <h2 class="text-xl font-bold text-indigo-700 mb-4">1-Click AI Exam Creator</h2>
+        <div class="grid md:grid-cols-2 gap-4 mb-4">
+          <input type="text" id="new-exam-title" placeholder="Exam Title (e.g., Cell Division Quiz 01)" class="border p-2.5 rounded-lg" />
+          <select id="new-exam-batch" onchange="updateAdminSubjects()" class="border p-2.5 rounded-lg bg-white">
+            <option value="HSC">HSC Batch</option>
+            <option value="Medical">Medical Admission Batch</option>
+          </select>
+          <select id="new-exam-subject" class="border p-2.5 rounded-lg bg-white"></select>
+          <div class="grid grid-cols-3 gap-2">
+            <input type="number" id="new-exam-duration" value="15" placeholder="Mins" title="Duration in Minutes" class="border p-2.5 rounded-lg" />
+            <input type="number" step="0.25" id="new-exam-pos" value="1" placeholder="+Mark" title="Mark per correct answer" class="border p-2.5 rounded-lg" />
+            <input type="number" step="0.05" id="new-exam-neg" value="0.25" placeholder="-Mark" title="Negative mark per wrong answer" class="border p-2.5 rounded-lg" />
+          </div>
+        </div>
+        <textarea id="new-exam-json" rows="6" placeholder='Paste JSON array from Gemini / NotebookLM here...' class="w-full border p-3 rounded-lg font-mono text-xs mb-3"></textarea>
+        <button onclick="publishExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2.5 rounded-lg">Publish Exam in 1-Click</button>
+      </div>
 
-      const groups = new Map();
-      for (const item of list) {
-        const key = `${item.track}__${item.subject}__${item.exam_title}`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(item);
-      }
+      <!-- Add Unlisted Video Card -->
+      <div class="bg-white p-6 rounded-xl shadow border">
+        <h2 class="text-xl font-bold text-indigo-700 mb-4">Add Unlisted YouTube Lecture</h2>
+        <div class="grid md:grid-cols-2 gap-4 mb-4">
+          <input type="text" id="new-video-title" placeholder="Lecture Title (e.g., Organic Chemistry Lecture 04)" class="border p-2.5 rounded-lg" />
+          <input type="text" id="new-video-url" placeholder="Paste YouTube Link or Video ID" class="border p-2.5 rounded-lg" />
+          <select id="new-video-batch" onchange="updateAdminVideoSubjects()" class="border p-2.5 rounded-lg bg-white">
+            <option value="HSC">HSC Batch</option>
+            <option value="Medical">Medical Admission Batch</option>
+          </select>
+          <select id="new-video-subject" class="border p-2.5 rounded-lg bg-white"></select>
+        </div>
+        <button onclick="publishVideo()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-2.5 rounded-lg">Add Video to Portal</button>
+      </div>
+    </section>
 
-      let total = 0;
-      for (const [, qs] of groups.entries()) {
-        const first = qs[0];
-        let { data: ex } = await sb
-          .from("exams")
-          .select("id")
-          .eq("track", first.track)
-          .eq("subject", first.subject)
-          .eq("title", first.exam_title)
-          .maybeSingle();
+  </main>
 
-        if (!ex) {
-          const { data: created, error } = await sb
-            .from("exams")
-            .insert({
-              track: first.track,
-              subject: first.subject,
-              title: first.exam_title,
-              duration_sec: Number(first.duration_sec || 600),
-              negative_mark: Number(first.negative_mark ?? 0.25)
-            })
-            .select("id")
-            .single();
-          if (error) throw error;
-          ex = created;
-        }
-
-        const payload = qs.map(q => ({
-          exam_id: ex.id,
-          question_text: q.question_text,
-          options: q.options,
-          correct_index: Number(q.correct_index)
-        }));
-        const { error: qErr } = await sb.from("questions").insert(payload);
-        if (qErr) throw qErr;
-        total += payload.length;
-      }
-
-      msg.textContent = `Imported ${total} question(s).`;
-      document.getElementById("json-area").value = "";
-      await refreshData();
-    } catch (err) {
-      msg.textContent = err.message;
-    }
-  }
-
-  async function saveLecture() {
-    const msg = document.getElementById("lec-msg");
-    const track = document.getElementById("lec-track").value;
-    const subject = document.getElementById("lec-subject").value;
-    const title = document.getElementById("lec-title").value.trim();
-    const youtube_url = document.getElementById("lec-url").value.trim();
-    if (!title || !youtube_url) { msg.textContent = "Fill title and YouTube URL."; return; }
-
-    const { error } = await sb.from("lectures").insert({ track, subject, title, youtube_url });
-    msg.textContent = error ? error.message : "Saved.";
-    if (!error) {
-      document.getElementById("lec-title").value = "";
-      document.getElementById("lec-url").value = "";
-      await refreshData();
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", boot);
-</script>
+  <script src="script.js"></script>
 </body>
 </html>
