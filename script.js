@@ -1,10 +1,10 @@
 // ==========================================
-// 1. INITIALIZE SUPABASE (REPLACE THESE TWO)
+// 1. INITIALIZE SUPABASE (REPLACE ANON KEY)
 // ==========================================
 const SUPABASE_URL = 'https://zrxoyoaqimxwpfthbffc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_vyk7pNcFnv3JkuMDrR41Gg_pQXMDzsw';
 
-const FIXED_EXAM_DURATION_MINUTES = 30;
+const MAX_ATTEMPTS_PER_EXAM = 2;
 
 const BATCH_SUBJECTS = {
   HSC: ['Biology', 'Chemistry'],
@@ -16,6 +16,8 @@ let currentUser = null;
 let userProfile = null;
 let allExams = [];
 let allVideos = [];
+let allStudents = [];
+let myResults = [];
 let activeExam = null;
 let examInProgress = false;
 let isSubmittingExam = false;
@@ -29,8 +31,8 @@ function initSupabaseClient() {
     return false;
   }
   if (!SUPABASE_URL || SUPABASE_URL.includes('YOUR_SUPABASE_PROJECT_URL') ||
-      !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY')) {
-    console.error('Replace SUPABASE_URL and SUPABASE_ANON_KEY at the top of script.js.');
+      !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('PASTE_YOUR_ANON_PUBLIC_KEY_HERE')) {
+    console.error('Paste your valid Supabase anon public key at the top of script.js.');
     return false;
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -71,7 +73,7 @@ async function handleAuthSubmit(e) {
   const msgEl = document.getElementById('auth-msg');
 
   if (!initSupabaseClient()) {
-    if (msgEl) msgEl.innerText = 'Configuration error: check Supabase URL and Anon Key in script.js.';
+    if (msgEl) msgEl.innerText = 'Configuration error: paste your valid Supabase anon public key in script.js.';
     return;
   }
 
@@ -140,10 +142,7 @@ async function initSession() {
       .single();
 
     if (profileError) throw profileError;
-    if (!profile) {
-      console.warn('No profile row found for user:', currentUser.id);
-      return;
-    }
+    if (!profile) return;
 
     userProfile = profile;
 
@@ -162,13 +161,15 @@ async function initSession() {
       adminBtn.classList.toggle('hidden', !admin);
     }
 
+    populateSubjectFilters();
+    await loadData();
+
     if (admin) {
+      await loadStudentsForAdmin();
       onAdminBatchOrSubjectChange();
       updateAdminVideoSubjects();
     }
 
-    populateSubjectFilters();
-    await loadData();
     switchTab('exams');
   } catch (err) {
     console.error('initSession failed:', err);
@@ -193,7 +194,7 @@ function populateSubjectFilters() {
 // ==========================================
 async function loadData() {
   try {
-    if (!initSupabaseClient()) return;
+    if (!initSupabaseClient() || !currentUser) return;
 
     const { data: exams, error: examsError } = await sb
       .from('exams')
@@ -208,6 +209,14 @@ async function loadData() {
       .order('created_at', { ascending: false });
     if (videosError) throw videosError;
     allVideos = videos || [];
+
+    const { data: results, error: resultsError } = await sb
+      .from('exam_results')
+      .select('*')
+      .eq('student_id', currentUser.id)
+      .order('submitted_at', { ascending: false });
+    if (resultsError) throw resultsError;
+    myResults = results || [];
 
     renderExams();
     renderVideos();
@@ -233,13 +242,14 @@ function switchTab(tab) {
     document.getElementById(`view-${v}`)?.classList.add('hidden');
   });
   document.getElementById(`view-${tab}`)?.classList.remove('hidden');
+
   if (tab === 'progress') {
-    void loadProgress();
+    renderProgressDashboard(myResults, 'subject-stats-grid', 'history-table-body');
   }
 }
 
 // ==========================================
-// 4. STRICT EXAM LOCK, 30M TIMER & AUTO-SUBMIT
+// 4. STRICT EXAM LOCK, CUSTOM TIMER & RETAKES
 // ==========================================
 function handlePopState() {
   if (examInProgress) {
@@ -277,6 +287,10 @@ function disableExamLockListeners() {
   setNavLocked(false);
 }
 
+function getAttemptCountForExam(examId) {
+  return myResults.filter((r) => r.exam_id === examId).length;
+}
+
 function renderExams() {
   const filter = document.getElementById('filter-exam-subject')?.value || 'ALL';
   const filtered = filter === 'ALL' ? allExams : allExams.filter((e) => e.subject === filter);
@@ -284,27 +298,44 @@ function renderExams() {
   if (!grid) return;
 
   if (!filtered.length) {
-    grid.innerHTML = '<p class="text-slate-500">No exams available yet.</p>';
+    grid.innerHTML = '<p class="text-slate-500">No exams assigned to you yet.</p>';
     return;
   }
 
   const admin = isAdminUser(userProfile);
   grid.innerHTML = filtered.map((exam) => {
     const qCount = Array.isArray(exam.questions) ? exam.questions.length : 0;
+    const duration = Number(exam.duration_minutes || 30);
+    const attemptsUsed = getAttemptCountForExam(exam.id);
+    const canTake = admin || attemptsUsed < MAX_ATTEMPTS_PER_EXAM;
+
+    let actionLabel = `Start Exam (Attempt 1/${MAX_ATTEMPTS_PER_EXAM})`;
+    if (!admin && attemptsUsed === 1) {
+      actionLabel = `Retake Exam (Attempt 2/${MAX_ATTEMPTS_PER_EXAM})`;
+    } else if (!admin && attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
+      actionLabel = `Completed (${MAX_ATTEMPTS_PER_EXAM}/${MAX_ATTEMPTS_PER_EXAM} Attempts Used)`;
+    }
+
+    const assignedCount = Array.isArray(exam.assigned_students) ? exam.assigned_students.length : 0;
+
     return `
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
         <div>
           <div class="flex justify-between items-center mb-2">
             <span class="text-xs font-bold px-2.5 py-1 rounded bg-indigo-100 text-indigo-700">${exam.subject}</span>
-            <span class="text-xs text-slate-400">${exam.batch}</span>
+            <span class="text-xs text-slate-400">${exam.batch}${admin ? ` • ${assignedCount} student(s)` : ''}</span>
           </div>
           <h3 class="text-lg font-bold mb-1">${exam.title}</h3>
           <p class="text-xs text-slate-500 mb-4">
-            ${qCount} MCQs • ${FIXED_EXAM_DURATION_MINUTES} Mins Fixed • +${exam.positive_mark} / -${exam.negative_mark}
+            ${qCount} MCQs • ${duration} Mins • +${exam.positive_mark} / -${exam.negative_mark}
           </p>
         </div>
         <div class="flex gap-2">
-          <button onclick="startExam('${exam.id}')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg font-medium text-sm">Start 30m Exam</button>
+          <button
+            onclick="startExam('${exam.id}')"
+            ${canTake ? '' : 'disabled'}
+            class="w-full ${canTake ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'bg-slate-200 text-slate-500'} py-2 rounded-lg font-medium text-sm"
+          >${actionLabel}</button>
           ${admin ? `<button onclick="deleteExam('${exam.id}')" class="px-3 py-2 bg-rose-100 text-rose-600 rounded-lg text-sm">Delete</button>` : ''}
         </div>
       </div>
@@ -317,19 +348,29 @@ function startExam(examId) {
   activeExam = allExams.find((e) => e.id === examId);
   if (!activeExam || !Array.isArray(activeExam.questions)) return;
 
+  const admin = isAdminUser(userProfile);
+  const attemptsUsed = getAttemptCountForExam(examId);
+  if (!admin && attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
+    alert(`You have already used all ${MAX_ATTEMPTS_PER_EXAM} attempts for this exam.`);
+    return;
+  }
+
   examInProgress = true;
   isSubmittingExam = false;
   switchTab('take-exam');
   enableExamLockListeners();
 
+  const duration = Number(activeExam.duration_minutes || 30);
+  const attemptNum = attemptsUsed + 1;
+
   const titleEl = document.getElementById('active-exam-title');
   const rulesEl = document.getElementById('active-exam-rules');
   const container = document.getElementById('exam-questions-container');
 
-  if (titleEl) titleEl.innerText = activeExam.title;
+  if (titleEl) titleEl.innerText = `${activeExam.title} (Attempt ${attemptNum})`;
   if (rulesEl) {
     rulesEl.innerText =
-      `Subject: ${activeExam.subject} | Duration: ${FIXED_EXAM_DURATION_MINUTES} Mins | Correct: +${activeExam.positive_mark} | Wrong: -${activeExam.negative_mark}`;
+      `Subject: ${activeExam.subject} | Duration: ${duration} Mins | Correct: +${activeExam.positive_mark} | Wrong: -${activeExam.negative_mark}`;
   }
 
   if (container) {
@@ -348,7 +389,7 @@ function startExam(examId) {
     `).join('');
   }
 
-  let secondsLeft = FIXED_EXAM_DURATION_MINUTES * 60;
+  let secondsLeft = duration * 60;
   updateTimerDisplay(secondsLeft);
   clearInterval(timerInterval);
   timerInterval = setInterval(() => {
@@ -373,15 +414,18 @@ async function submitExam(reason = 'manual') {
   isSubmittingExam = true;
   disableExamLockListeners();
 
+  const finishedExam = activeExam;
+  const attemptNumber = getAttemptCountForExam(finishedExam.id) + 1;
+
   try {
     let correct = 0;
     let wrong = 0;
     let unanswered = 0;
     const userAnswers = [];
-    const posMark = Number(activeExam.positive_mark || 1);
-    const negMark = Number(activeExam.negative_mark || 0);
+    const posMark = Number(finishedExam.positive_mark || 1);
+    const negMark = Number(finishedExam.negative_mark || 0);
 
-    activeExam.questions.forEach((item, idx) => {
+    finishedExam.questions.forEach((item, idx) => {
       const selected = document.querySelector(`input[name="q_${idx}"]:checked`);
       if (!selected) {
         unanswered++;
@@ -396,14 +440,15 @@ async function submitExam(reason = 'manual') {
 
     const rawScore = (correct * posMark) - (wrong * negMark);
     const finalScore = Number(rawScore.toFixed(2));
-    const maxScore = Number((activeExam.questions.length * posMark).toFixed(2));
+    const maxScore = Number((finishedExam.questions.length * posMark).toFixed(2));
 
     if (initSupabaseClient()) {
       const { error } = await sb.from('exam_results').insert([{
         student_id: currentUser.id,
-        exam_id: activeExam.id,
-        subject: activeExam.subject,
-        total_questions: activeExam.questions.length,
+        exam_id: finishedExam.id,
+        subject: finishedExam.subject,
+        attempt_number: attemptNumber,
+        total_questions: finishedExam.questions.length,
         correct_count: correct,
         wrong_count: wrong,
         unanswered_count: unanswered,
@@ -413,13 +458,15 @@ async function submitExam(reason = 'manual') {
       if (error) console.error('Failed to save exam result:', error);
     }
 
+    await loadData();
+
     switchTab('exam-result');
     const isAuto = reason !== 'manual';
     const summaryBox = document.getElementById('result-summary-box');
     if (summaryBox) {
       summaryBox.innerHTML = `
         <p class="text-sm ${isAuto ? 'text-rose-600' : 'text-indigo-600'} font-semibold uppercase">
-          ${isAuto ? `Auto-Submitted (${reason})` : 'Exam Submitted'}
+          ${isAuto ? `Auto-Submitted (${reason})` : 'Exam Submitted'} • Attempt ${attemptNumber} of ${MAX_ATTEMPTS_PER_EXAM}
         </p>
         <h2 class="text-4xl font-extrabold text-slate-900 my-2">${finalScore} / ${maxScore}</h2>
         <div class="flex justify-center gap-6 text-sm mt-3">
@@ -432,7 +479,7 @@ async function submitExam(reason = 'manual') {
 
     const reviewContainer = document.getElementById('result-review-container');
     if (reviewContainer) {
-      reviewContainer.innerHTML = activeExam.questions.map((item, idx) => {
+      reviewContainer.innerHTML = finishedExam.questions.map((item, idx) => {
         const picked = userAnswers[idx];
         const isCorrect = picked === item.ans;
         const badge = picked === null
@@ -494,70 +541,145 @@ function renderVideos() {
 }
 
 // ==========================================
-// 6. SUBJECT-WISE PROGRESS TRACKER
+// 6. SUBJECT-WISE PROGRESS RENDERER (STUDENT & ADMIN)
 // ==========================================
-async function loadProgress() {
-  try {
-    if (!initSupabaseClient() || !currentUser) return;
+function getExamTitleById(examId) {
+  const found = allExams.find((e) => e.id === examId);
+  return found ? found.title : 'Exam';
+}
 
-    const { data: results, error } = await sb
-      .from('exam_results')
-      .select('*')
-      .eq('student_id', currentUser.id)
-      .order('submitted_at', { ascending: false });
-    if (error) throw error;
+function renderProgressDashboard(results, statsGridId, historyBodyId) {
+  const stats = {};
+  (results || []).forEach((r) => {
+    if (!stats[r.subject]) {
+      stats[r.subject] = { exams: 0, scored: 0, max: 0, correct: 0, wrong: 0 };
+    }
+    stats[r.subject].exams++;
+    stats[r.subject].scored += Number(r.score || 0);
+    stats[r.subject].max += Number(r.max_score || 0);
+    stats[r.subject].correct += Number(r.correct_count || 0);
+    stats[r.subject].wrong += Number(r.wrong_count || 0);
+  });
 
-    const stats = {};
-    (results || []).forEach((r) => {
-      if (!stats[r.subject]) {
-        stats[r.subject] = { exams: 0, scored: 0, max: 0, correct: 0, wrong: 0 };
-      }
-      stats[r.subject].exams++;
-      stats[r.subject].scored += Number(r.score || 0);
-      stats[r.subject].max += Number(r.max_score || 0);
-      stats[r.subject].correct += Number(r.correct_count || 0);
-      stats[r.subject].wrong += Number(r.wrong_count || 0);
-    });
-
-    const statsGrid = document.getElementById('subject-stats-grid');
-    const subjects = Object.keys(stats);
-    if (statsGrid) {
-      statsGrid.innerHTML = subjects.length ? subjects.map((sub) => {
-        const s = stats[sub];
-        const pct = s.max > 0 ? Math.max(0, Math.min(100, Math.round((s.scored / s.max) * 100))) : 0;
-        return `
-          <div class="bg-white p-5 rounded-xl shadow-sm border">
-            <h4 class="font-bold text-indigo-700">${sub}</h4>
-            <p class="text-3xl font-extrabold my-1">${pct}%</p>
-            <p class="text-xs text-slate-500">${s.exams} Exams • ${s.correct} Correct • ${s.wrong} Wrong</p>
-            <div class="w-full bg-slate-200 h-2 rounded-full mt-3 overflow-hidden">
-              <div class="bg-indigo-600 h-full" style="width: ${pct}%"></div>
-            </div>
+  const statsGrid = document.getElementById(statsGridId);
+  const subjects = Object.keys(stats);
+  if (statsGrid) {
+    statsGrid.innerHTML = subjects.length ? subjects.map((sub) => {
+      const s = stats[sub];
+      const pct = s.max > 0 ? Math.max(0, Math.min(100, Math.round((s.scored / s.max) * 100))) : 0;
+      return `
+        <div class="bg-white p-5 rounded-xl shadow-sm border">
+          <h4 class="font-bold text-indigo-700">${sub}</h4>
+          <p class="text-3xl font-extrabold my-1">${pct}%</p>
+          <p class="text-xs text-slate-500">${s.exams} Attempt(s) • ${s.correct} Correct • ${s.wrong} Wrong</p>
+          <div class="w-full bg-slate-200 h-2 rounded-full mt-3 overflow-hidden">
+            <div class="bg-indigo-600 h-full" style="width: ${pct}%"></div>
           </div>
-        `;
-      }).join('') : '<p class="text-slate-500">Take an exam to see subject-wise analytics.</p>';
-    }
+        </div>
+      `;
+    }).join('') : '<p class="text-slate-500">No exam attempts recorded yet.</p>';
+  }
 
-    const historyBody = document.getElementById('history-table-body');
-    if (historyBody) {
-      historyBody.innerHTML = (results || []).map((r) => `
-        <tr class="border-b">
-          <td class="p-3 font-medium">${r.subject}</td>
-          <td class="p-3 text-emerald-600">${r.correct_count}</td>
-          <td class="p-3 text-rose-600">${r.wrong_count}</td>
-          <td class="p-3 font-bold">${r.score} / ${r.max_score}</td>
-          <td class="p-3 text-slate-400 text-xs">${new Date(r.submitted_at).toLocaleDateString()}</td>
-        </tr>
-      `).join('');
-    }
-  } catch (err) {
-    console.error('loadProgress failed:', err);
+  const historyBody = document.getElementById(historyBodyId);
+  if (historyBody) {
+    historyBody.innerHTML = (results || []).map((r) => `
+      <tr class="border-b">
+        <td class="p-3 font-medium">${getExamTitleById(r.exam_id)}</td>
+        <td class="p-3">${r.subject}</td>
+        <td class="p-3 text-xs text-slate-500">#${r.attempt_number || 1}</td>
+        <td class="p-3 text-emerald-600">${r.correct_count}</td>
+        <td class="p-3 text-rose-600">${r.wrong_count}</td>
+        <td class="p-3 font-bold">${r.score} / ${r.max_score}</td>
+        <td class="p-3 text-slate-400 text-xs">${new Date(r.submitted_at).toLocaleDateString()}</td>
+      </tr>
+    `).join('');
   }
 }
 
 // ==========================================
-// 7. ADMIN PANEL (AUTO PROMPT + 1-CLICK UPLOAD)
+// 7. ADMIN PANEL (ASSIGNMENT, PROGRESS & PROMPT)
 // ==========================================
+async function loadStudentsForAdmin() {
+  try {
+    if (!initSupabaseClient()) return;
+    const { data, error } = await sb
+      .from('profiles')
+      .select('id, full_name, email, batch, role')
+      .eq('role', 'student')
+      .order('full_name', { ascending: true });
+    if (error) throw error;
+
+    allStudents = data || [];
+
+    const studentSelect = document.getElementById('admin-student-select');
+    if (studentSelect) {
+      studentSelect.innerHTML = '<option value="">Select a student...</option>' +
+        allStudents.map((s) => `<option value="${s.id}">${s.full_name} (${s.batch} • ${s.email})</option>`).join('');
+    }
+    renderStudentAssignmentChecklist();
+  } catch (err) {
+    console.error('loadStudentsForAdmin failed:', err);
+  }
+}
+
+function renderStudentAssignmentChecklist() {
+  const batch = document.getElementById('new-exam-batch')?.value || 'HSC';
+  const container = document.getElementById('assign-students-list');
+  if (!container) return;
+
+  const matchingStudents = allStudents.filter((s) => s.batch === batch);
+  if (!matchingStudents.length) {
+    container.innerHTML = `<p class="text-xs text-slate-500">No students registered in ${batch} batch yet.</p>`;
+    return;
+  }
+
+  container.innerHTML = matchingStudents.map((s) => `
+    <label class="flex items-center gap-2 p-2 rounded border bg-white text-xs cursor-pointer">
+      <input type="checkbox" class="assign-student-checkbox" value="${s.id}" />
+      <span><b>${s.full_name}</b> (${s.email})</span>
+    </label>
+  `).join('');
+}
+
+function toggleSelectAllStudents(checked) {
+  document.querySelectorAll('.assign-student-checkbox').forEach((cb) => {
+    cb.checked = checked;
+  });
+}
+
+async function loadAdminStudentProgress() {
+  const studentId = document.getElementById('admin-student-select')?.value || '';
+  const summaryEl = document.getElementById('admin-student-summary');
+  const statsGrid = document.getElementById('admin-student-stats-grid');
+  const historyWrapper = document.getElementById('admin-student-history-wrapper');
+
+  if (!studentId) {
+    if (summaryEl) summaryEl.innerText = 'Choose a student above to inspect their subject-wise scores and exam attempts.';
+    if (statsGrid) statsGrid.innerHTML = '';
+    historyWrapper?.classList.add('hidden');
+    return;
+  }
+
+  const student = allStudents.find((s) => s.id === studentId);
+  try {
+    const { data: results, error } = await sb
+      .from('exam_results')
+      .select('*')
+      .eq('student_id', studentId)
+      .order('submitted_at', { ascending: false });
+    if (error) throw error;
+
+    const list = results || [];
+    if (summaryEl && student) {
+      summaryEl.innerText = `Showing ${list.length} total exam attempt(s) for ${student.full_name} (${student.batch} Batch).`;
+    }
+    historyWrapper?.classList.remove('hidden');
+    renderProgressDashboard(list, 'admin-student-stats-grid', 'admin-student-history-body');
+  } catch (err) {
+    console.error('loadAdminStudentProgress failed:', err);
+  }
+}
+
 function onAdminBatchOrSubjectChange() {
   const batch = document.getElementById('new-exam-batch')?.value || 'HSC';
   const selectEl = document.getElementById('new-exam-subject');
@@ -566,6 +688,7 @@ function onAdminBatchOrSubjectChange() {
       .map((s) => `<option value="${s}">${s}</option>`)
       .join('');
   }
+  renderStudentAssignmentChecklist();
   updateGeneratedPrompt();
 }
 
@@ -643,13 +766,21 @@ async function publishExam() {
     const title = rawTitle || (chapter ? `${chapter} MCQ Exam` : '');
     const batch = document.getElementById('new-exam-batch')?.value || 'HSC';
     const subject = document.getElementById('new-exam-subject')?.value || 'Biology';
-    const duration_minutes = FIXED_EXAM_DURATION_MINUTES;
+    const duration_minutes = parseInt(document.getElementById('new-exam-duration')?.value || '30', 10) || 30;
     const positive_mark = parseFloat(document.getElementById('new-exam-pos')?.value || '1');
     const negative_mark = parseFloat(document.getElementById('new-exam-neg')?.value || '0.25');
     const rawJson = (document.getElementById('new-exam-json')?.value || '').trim();
 
+    const assigned_students = Array.from(document.querySelectorAll('.assign-student-checkbox:checked'))
+      .map((cb) => cb.value);
+
     if (!title || !rawJson) {
       alert('Please enter an exam title/chapter and paste the JSON questions.');
+      return;
+    }
+
+    if (!assigned_students.length) {
+      alert('Please select at least one student to assign this exam to.');
       return;
     }
 
@@ -670,16 +801,18 @@ async function publishExam() {
       duration_minutes,
       positive_mark,
       negative_mark,
+      assigned_students,
       questions
     }]);
 
     if (error) throw error;
 
-    alert('30-minute exam published successfully!');
+    alert(`Exam published and assigned to ${assigned_students.length} student(s)!`);
     const titleInput = document.getElementById('new-exam-title');
     const jsonInput = document.getElementById('new-exam-json');
     if (titleInput) titleInput.value = '';
     if (jsonInput) jsonInput.value = '';
+    toggleSelectAllStudents(false);
 
     await loadData();
     switchTab('exams');

@@ -6,7 +6,7 @@
   --bg-surface: #fcfbf9;      /* Soft off-white card surface */
   --bg-subtle: #ece8e0;       /* Muted sand surface for nested blocks */
   --bg-muted-pill: #e2ddd3;   /* Soft neutral pill/badge */
-  --ink-primary: #272725;     /* Warm charcoal ink (lower glare than pure black) */
+  --ink-primary: #272725;     /* Warm charcoal ink */
   --ink-secondary: #57554f;   /* Muted slate-stone body text */
   --ink-muted: #7c786f;       /* Subtle captions & labels */
   --border-hairline: #dfd9ce; /* Quiet warm border */
@@ -50,6 +50,7 @@ body {
 .h-4 { height: 1rem; }
 .h-2 { height: 0.45rem; }
 .h-full { height: 100%; }
+.max-h-40 { max-height: 10rem; }
 
 /* ==========================================
    LAYOUT & SPACING
@@ -62,6 +63,7 @@ body {
 .mt-6 { margin-top: 1.5rem; }
 .mt-3 { margin-top: 0.75rem; }
 .mt-2 { margin-top: 0.5rem; }
+.mt-1 { margin-top: 0.25rem; }
 .mb-8 { margin-bottom: 2rem; }
 .mb-6 { margin-bottom: 1.5rem; }
 .mb-4 { margin-bottom: 1rem; }
@@ -255,7 +257,12 @@ button {
   cursor: pointer;
   border: none;
   font-family: inherit;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 button.border {
@@ -268,11 +275,11 @@ button.border {
   background-color: transparent;
 }
 
-.hover\:bg-indigo-700:hover { background-color: var(--accent-primary-hover); }
-.hover\:bg-indigo-500:hover { background-color: var(--accent-primary-hover); }
+.hover\:bg-indigo-700:hover:not(:disabled) { background-color: var(--accent-primary-hover); }
+.hover\:bg-indigo-500:hover:not(:disabled) { background-color: var(--accent-primary-hover); }
 .hover\:bg-indigo-50:hover { background-color: var(--bg-subtle); }
-.hover\:bg-emerald-700:hover { background-color: #244f3c; }
-.hover\:bg-rose-500:hover { background-color: #7d312a; }
+.hover\:bg-emerald-700:hover:not(:disabled) { background-color: #244f3c; }
+.hover\:bg-rose-500:hover:not(:disabled) { background-color: #7d312a; }
 .hover\:bg-slate-100:hover { background-color: var(--bg-subtle); }
 .hover\:underline:hover { text-decoration: underline; }
 
@@ -299,6 +306,7 @@ input:focus, select:focus, textarea:focus {
 .z-10 { z-index: 10; }
 .overflow-hidden { overflow: hidden; }
 .overflow-x-auto { overflow-x: auto; }
+.overflow-y-auto { overflow-y: auto; }
 
 table { border-collapse: collapse; }
 
