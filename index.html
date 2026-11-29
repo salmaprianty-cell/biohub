@@ -100,12 +100,21 @@
       </div>
     </section>
 
-    <!-- 3. EXAM RESULT & EXPLANATION VIEW -->
+    <!-- 3. EXAM RESULT & MISTAKE REVIEW VIEW -->
     <section id="view-exam-result" class="hidden bg-white p-6 rounded-xl shadow border">
       <div id="result-summary-box" class="p-6 rounded-xl bg-indigo-50 border border-indigo-100 mb-6 text-center"></div>
-      <h3 class="text-lg font-bold mb-4">Answer Review & Explanations</h3>
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold">Answer Review & Mistakes</h3>
+        <div class="flex gap-2">
+          <button type="button" id="filter-review-all" onclick="setReviewFilter('all')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium">All Questions</button>
+          <button type="button" id="filter-review-mistakes" onclick="setReviewFilter('mistakes')" class="px-3 py-1.5 rounded-lg border text-xs font-medium">Mistakes & Skipped Only</button>
+        </div>
+      </div>
       <div id="result-review-container" class="space-y-4"></div>
-      <button onclick="switchTab('exams')" class="mt-6 px-5 py-2.5 bg-indigo-600 text-white rounded-lg">Back to Exams</button>
+      <div class="mt-6 flex gap-3">
+        <button onclick="switchTab('exams')" class="px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm">Back to Exams</button>
+        <button onclick="switchTab('progress')" class="px-5 py-2.5 border rounded-lg text-sm">View Progress & History</button>
+      </div>
     </section>
 
     <!-- 4. VIDEO LECTURES TAB -->
@@ -123,7 +132,7 @@
     <section id="view-progress" class="hidden">
       <h2 class="text-2xl font-bold mb-6">My Subject-Wise Performance</h2>
       <div id="subject-stats-grid" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8"></div>
-      <h3 class="text-lg font-bold mb-3">My Exam Attempt History</h3>
+      <h3 class="text-lg font-bold mb-3">My Exam Attempt History & Mistake Log</h3>
       <div class="bg-white rounded-xl shadow border overflow-x-auto">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-100 border-b">
@@ -135,6 +144,7 @@
               <th class="p-3">Wrong</th>
               <th class="p-3">Score</th>
               <th class="p-3">Date</th>
+              <th class="p-3">Review</th>
             </tr>
           </thead>
           <tbody id="history-table-body"></tbody>
@@ -155,6 +165,18 @@
           </select>
           <select id="new-exam-subject" onchange="updateGeneratedPrompt()" class="border p-2.5 rounded-lg bg-white"></select>
           <input type="text" id="new-exam-chapter" oninput="updateGeneratedPrompt()" placeholder="Chapter / Topic (auto-updates JSON prompt)" class="border p-2.5 rounded-lg" />
+        </div>
+
+        <!-- Definite Exam Schedule Window -->
+        <div class="grid md:grid-cols-2 gap-4 mb-4">
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">Exam Window Opens (Start Date & Time)</label>
+            <input type="datetime-local" id="new-exam-start" class="w-full border p-2.5 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">Exam Window Closes (End Date & Time)</label>
+            <input type="datetime-local" id="new-exam-end" class="w-full border p-2.5 rounded-lg" />
+          </div>
         </div>
 
         <div class="grid md:grid-cols-2 gap-4 mb-4">
@@ -224,6 +246,7 @@
                 <th class="p-3">Wrong</th>
                 <th class="p-3">Score</th>
                 <th class="p-3">Date</th>
+                <th class="p-3">Review</th>
               </tr>
             </thead>
             <tbody id="admin-student-history-body"></tbody>

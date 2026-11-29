@@ -1,5 +1,5 @@
 // ==========================================
-// 1. INITIALIZE SUPABASE (REPLACE ANON KEY)
+// 1. INITIALIZE SUPABASE (KEEP YOUR ANON KEY)
 // ==========================================
 const SUPABASE_URL = 'https://zrxoyoaqimxwpfthbffc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_vyk7pNcFnv3JkuMDrR41Gg_pQXMDzsw';
@@ -18,7 +18,9 @@ let allExams = [];
 let allVideos = [];
 let allStudents = [];
 let myResults = [];
+let adminInspectedResults = [];
 let activeExam = null;
+let currentReviewContext = null; // { exam, result, filter }
 let examInProgress = false;
 let isSubmittingExam = false;
 let timerInterval = null;
@@ -41,6 +43,33 @@ function initSupabaseClient() {
 
 function isAdminUser(profile) {
   return String(profile?.role || '').trim().toLowerCase() === 'admin';
+}
+
+function formatDateTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString([], {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function getExamWindowStatus(exam) {
+  const now = Date.now();
+  const startMs = exam.available_from ? new Date(exam.available_from).getTime() : null;
+  const endMs = exam.available_until ? new Date(exam.available_until).getTime() : null;
+
+  if (startMs && now < startMs) {
+    return { status: 'upcoming', startMs, endMs };
+  }
+  if (endMs && now > endMs) {
+    return { status: 'closed', startMs, endMs };
+  }
+  return { status: 'open', startMs, endMs };
 }
 
 // ==========================================
@@ -168,6 +197,7 @@ async function initSession() {
       await loadStudentsForAdmin();
       onAdminBatchOrSubjectChange();
       updateAdminVideoSubjects();
+      setDefaultExamScheduleInputs();
     }
 
     switchTab('exams');
@@ -244,12 +274,12 @@ function switchTab(tab) {
   document.getElementById(`view-${tab}`)?.classList.remove('hidden');
 
   if (tab === 'progress') {
-    renderProgressDashboard(myResults, 'subject-stats-grid', 'history-table-body');
+    renderProgressDashboard(myResults, 'subject-stats-grid', 'history-table-body', 'mine');
   }
 }
 
 // ==========================================
-// 4. STRICT EXAM LOCK, CUSTOM TIMER & RETAKES
+// 4. STRICT EXAM LOCK, SCHEDULE WINDOW & RETAKES
 // ==========================================
 function handlePopState() {
   if (examInProgress) {
@@ -307,28 +337,62 @@ function renderExams() {
     const qCount = Array.isArray(exam.questions) ? exam.questions.length : 0;
     const duration = Number(exam.duration_minutes || 30);
     const attemptsUsed = getAttemptCountForExam(exam.id);
-    const canTake = admin || attemptsUsed < MAX_ATTEMPTS_PER_EXAM;
+    const windowInfo = getExamWindowStatus(exam);
 
-    let actionLabel = `Start Exam (Attempt 1/${MAX_ATTEMPTS_PER_EXAM})`;
-    if (!admin && attemptsUsed === 1) {
-      actionLabel = `Retake Exam (Attempt 2/${MAX_ATTEMPTS_PER_EXAM})`;
-    } else if (!admin && attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
+    let canTake = false;
+    let actionLabel = '';
+    let statusPill = '';
+
+    if (admin) {
+      canTake = true;
+      actionLabel = 'Preview / Test Exam';
+      statusPill = windowInfo.status === 'upcoming'
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-amber-500 text-slate-900">Scheduled</span>'
+        : windowInfo.status === 'closed'
+          ? '<span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700">Closed</span>'
+          : '<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Live</span>';
+    } else if (windowInfo.status === 'upcoming') {
+      canTake = false;
+      actionLabel = `Opens ${formatDateTime(exam.available_from)}`;
+      statusPill = '<span class="text-xs px-2 py-0.5 rounded bg-amber-500 text-slate-900">Not Started</span>';
+    } else if (windowInfo.status === 'closed') {
+      canTake = false;
+      actionLabel = 'Exam Window Closed';
+      statusPill = '<span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700">Closed</span>';
+    } else if (attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
+      canTake = false;
       actionLabel = `Completed (${MAX_ATTEMPTS_PER_EXAM}/${MAX_ATTEMPTS_PER_EXAM} Attempts Used)`;
+      statusPill = '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Completed</span>';
+    } else {
+      canTake = true;
+      actionLabel = attemptsUsed === 0
+        ? `Start Exam (Attempt 1/${MAX_ATTEMPTS_PER_EXAM})`
+        : `Retake Exam (Attempt 2/${MAX_ATTEMPTS_PER_EXAM})`;
+      statusPill = '<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Live Now</span>';
     }
 
     const assignedCount = Array.isArray(exam.assigned_students) ? exam.assigned_students.length : 0;
+    const scheduleLine = (exam.available_from || exam.available_until)
+      ? `<p class="text-xs text-slate-500 mb-3">
+           Window: ${exam.available_from ? formatDateTime(exam.available_from) : 'Anytime'} → ${exam.available_until ? formatDateTime(exam.available_until) : 'No deadline'}
+         </p>`
+      : '';
 
     return `
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
         <div>
           <div class="flex justify-between items-center mb-2">
             <span class="text-xs font-bold px-2.5 py-1 rounded bg-indigo-100 text-indigo-700">${exam.subject}</span>
-            <span class="text-xs text-slate-400">${exam.batch}${admin ? ` • ${assignedCount} student(s)` : ''}</span>
+            <div class="flex items-center gap-2">
+              ${statusPill}
+              <span class="text-xs text-slate-400">${exam.batch}${admin ? ` • ${assignedCount} student(s)` : ''}</span>
+            </div>
           </div>
           <h3 class="text-lg font-bold mb-1">${exam.title}</h3>
-          <p class="text-xs text-slate-500 mb-4">
+          <p class="text-xs text-slate-500 mb-2">
             ${qCount} MCQs • ${duration} Mins • +${exam.positive_mark} / -${exam.negative_mark}
           </p>
+          ${scheduleLine}
         </div>
         <div class="flex gap-2">
           <button
@@ -349,10 +413,22 @@ function startExam(examId) {
   if (!activeExam || !Array.isArray(activeExam.questions)) return;
 
   const admin = isAdminUser(userProfile);
-  const attemptsUsed = getAttemptCountForExam(examId);
-  if (!admin && attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
-    alert(`You have already used all ${MAX_ATTEMPTS_PER_EXAM} attempts for this exam.`);
-    return;
+  const windowInfo = getExamWindowStatus(activeExam);
+
+  if (!admin) {
+    if (windowInfo.status === 'upcoming') {
+      alert(`This exam has not started yet. It opens at ${formatDateTime(activeExam.available_from)}.`);
+      return;
+    }
+    if (windowInfo.status === 'closed') {
+      alert('The time window for this exam has already closed.');
+      return;
+    }
+    const attemptsUsed = getAttemptCountForExam(examId);
+    if (attemptsUsed >= MAX_ATTEMPTS_PER_EXAM) {
+      alert(`You have already used all ${MAX_ATTEMPTS_PER_EXAM} attempts for this exam.`);
+      return;
+    }
   }
 
   examInProgress = true;
@@ -361,7 +437,7 @@ function startExam(examId) {
   enableExamLockListeners();
 
   const duration = Number(activeExam.duration_minutes || 30);
-  const attemptNum = attemptsUsed + 1;
+  const attemptNum = getAttemptCountForExam(examId) + 1;
 
   const titleEl = document.getElementById('active-exam-title');
   const rulesEl = document.getElementById('active-exam-rules');
@@ -389,7 +465,13 @@ function startExam(examId) {
     `).join('');
   }
 
+  // Cap remaining time by the exam window deadline if closing sooner than duration
   let secondsLeft = duration * 60;
+  if (!admin && windowInfo.endMs) {
+    const secsUntilDeadline = Math.floor((windowInfo.endMs - Date.now()) / 1000);
+    secondsLeft = Math.min(secondsLeft, Math.max(1, secsUntilDeadline));
+  }
+
   updateTimerDisplay(secondsLeft);
   clearInterval(timerInterval);
   timerInterval = setInterval(() => {
@@ -442,65 +524,29 @@ async function submitExam(reason = 'manual') {
     const finalScore = Number(rawScore.toFixed(2));
     const maxScore = Number((finishedExam.questions.length * posMark).toFixed(2));
 
+    const resultRecord = {
+      student_id: currentUser.id,
+      exam_id: finishedExam.id,
+      subject: finishedExam.subject,
+      attempt_number: attemptNumber,
+      total_questions: finishedExam.questions.length,
+      correct_count: correct,
+      wrong_count: wrong,
+      unanswered_count: unanswered,
+      score: finalScore,
+      max_score: maxScore,
+      user_answers: userAnswers,
+      submitted_at: new Date().toISOString()
+    };
+
     if (initSupabaseClient()) {
-      const { error } = await sb.from('exam_results').insert([{
-        student_id: currentUser.id,
-        exam_id: finishedExam.id,
-        subject: finishedExam.subject,
-        attempt_number: attemptNumber,
-        total_questions: finishedExam.questions.length,
-        correct_count: correct,
-        wrong_count: wrong,
-        unanswered_count: unanswered,
-        score: finalScore,
-        max_score: maxScore
-      }]);
+      const { error } = await sb.from('exam_results').insert([resultRecord]);
       if (error) console.error('Failed to save exam result:', error);
     }
 
     await loadData();
 
-    switchTab('exam-result');
-    const isAuto = reason !== 'manual';
-    const summaryBox = document.getElementById('result-summary-box');
-    if (summaryBox) {
-      summaryBox.innerHTML = `
-        <p class="text-sm ${isAuto ? 'text-rose-600' : 'text-indigo-600'} font-semibold uppercase">
-          ${isAuto ? `Auto-Submitted (${reason})` : 'Exam Submitted'} • Attempt ${attemptNumber} of ${MAX_ATTEMPTS_PER_EXAM}
-        </p>
-        <h2 class="text-4xl font-extrabold text-slate-900 my-2">${finalScore} / ${maxScore}</h2>
-        <div class="flex justify-center gap-6 text-sm mt-3">
-          <span class="text-emerald-600 font-semibold">Correct: ${correct}</span>
-          <span class="text-rose-600 font-semibold">Wrong: ${wrong} (-${(wrong * negMark).toFixed(2)})</span>
-          <span class="text-slate-500">Skipped: ${unanswered}</span>
-        </div>
-      `;
-    }
-
-    const reviewContainer = document.getElementById('result-review-container');
-    if (reviewContainer) {
-      reviewContainer.innerHTML = finishedExam.questions.map((item, idx) => {
-        const picked = userAnswers[idx];
-        const isCorrect = picked === item.ans;
-        const badge = picked === null
-          ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Skipped</span>'
-          : isCorrect
-            ? '<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Correct</span>'
-            : '<span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700">Wrong</span>';
-
-        return `
-          <div class="p-4 rounded-lg border ${isCorrect ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'}">
-            <div class="flex justify-between items-start gap-2 mb-2">
-              <p class="font-semibold text-sm">${idx + 1}. ${item.q}</p>
-              ${badge}
-            </div>
-            <p class="text-xs text-slate-600">Your Answer: <b>${picked !== null ? item.options[picked] : 'None'}</b></p>
-            <p class="text-xs text-emerald-700">Correct Answer: <b>${item.options[item.ans]}</b></p>
-            ${item.exp ? `<p class="text-xs text-slate-500 mt-2 bg-white p-2 rounded border">💡 ${item.exp}</p>` : ''}
-          </div>
-        `;
-      }).join('');
-    }
+    openResultReviewView(finishedExam, resultRecord, reason);
   } catch (err) {
     console.error('submitExam failed:', err);
   } finally {
@@ -510,7 +556,115 @@ async function submitExam(reason = 'manual') {
 }
 
 // ==========================================
-// 5. UNLISTED YOUTUBE LECTURE PLAYER
+// 5. PAST EXAM & MISTAKE REVIEWER
+// ==========================================
+function openPastResultReview(resultId, source = 'mine') {
+  const pool = source === 'admin' ? adminInspectedResults : myResults;
+  const result = pool.find((r) => r.id === resultId);
+  if (!result) return;
+
+  const exam = allExams.find((e) => e.id === result.exam_id);
+  if (!exam || !Array.isArray(exam.questions)) {
+    alert('The original exam questions are no longer available for this record.');
+    return;
+  }
+
+  openResultReviewView(exam, result, 'past_review');
+}
+
+function openResultReviewView(exam, result, mode = 'manual') {
+  currentReviewContext = { exam, result, filter: 'all' };
+  switchTab('exam-result');
+
+  const negMark = Number(exam.negative_mark || 0);
+  const isAuto = mode !== 'manual' && mode !== 'past_review';
+  const headerText = mode === 'past_review'
+    ? `Past Exam Review • ${exam.title} (Attempt #${result.attempt_number || 1})`
+    : isAuto
+      ? `Auto-Submitted (${mode}) • Attempt ${result.attempt_number || 1} of ${MAX_ATTEMPTS_PER_EXAM}`
+      : `Exam Submitted • Attempt ${result.attempt_number || 1} of ${MAX_ATTEMPTS_PER_EXAM}`;
+
+  const summaryBox = document.getElementById('result-summary-box');
+  if (summaryBox) {
+    summaryBox.innerHTML = `
+      <p class="text-sm ${isAuto ? 'text-rose-600' : 'text-indigo-600'} font-semibold uppercase">${headerText}</p>
+      <h2 class="text-4xl font-extrabold text-slate-900 my-2">${result.score} / ${result.max_score}</h2>
+      <div class="flex justify-center gap-6 text-sm mt-3">
+        <span class="text-emerald-600 font-semibold">Correct: ${result.correct_count}</span>
+        <span class="text-rose-600 font-semibold">Wrong: ${result.wrong_count} (-${(Number(result.wrong_count) * negMark).toFixed(2)})</span>
+        <span class="text-slate-500">Skipped: ${result.unanswered_count}</span>
+      </div>
+    `;
+  }
+
+  setReviewFilter('all');
+}
+
+function setReviewFilter(filterMode) {
+  if (!currentReviewContext) return;
+  currentReviewContext.filter = filterMode;
+
+  const allBtn = document.getElementById('filter-review-all');
+  const misBtn = document.getElementById('filter-review-mistakes');
+  if (allBtn) {
+    allBtn.className = filterMode === 'all'
+      ? 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium'
+      : 'px-3 py-1.5 rounded-lg border text-xs font-medium';
+  }
+  if (misBtn) {
+    misBtn.className = filterMode === 'mistakes'
+      ? 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium'
+      : 'px-3 py-1.5 rounded-lg border text-xs font-medium';
+  }
+
+  const { exam, result } = currentReviewContext;
+  const savedAnswers = Array.isArray(result.user_answers) ? result.user_answers : [];
+  const hasSavedAnswers = savedAnswers.length > 0;
+  const reviewContainer = document.getElementById('result-review-container');
+  if (!reviewContainer) return;
+
+  const items = exam.questions.map((item, idx) => {
+    const picked = hasSavedAnswers && savedAnswers[idx] !== undefined ? savedAnswers[idx] : null;
+    const isCorrect = hasSavedAnswers && picked === item.ans;
+    const isWrongOrSkipped = !hasSavedAnswers || !isCorrect;
+    return { item, idx, picked, isCorrect, isWrongOrSkipped };
+  }).filter((entry) => filterMode === 'all' || entry.isWrongOrSkipped);
+
+  if (!items.length) {
+    reviewContainer.innerHTML = '<p class="text-sm text-emerald-700 font-medium">Zero mistakes or skipped questions on this attempt!</p>';
+    return;
+  }
+
+  reviewContainer.innerHTML = items.map(({ item, idx, picked, isCorrect }) => {
+    let badge = '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Answer Key</span>';
+    if (hasSavedAnswers) {
+      badge = picked === null
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Skipped</span>'
+        : isCorrect
+          ? '<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Correct</span>'
+          : '<span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700">Wrong</span>';
+    }
+
+    const yourAnswerLine = hasSavedAnswers
+      ? `<p class="text-xs text-slate-600">Your Answer: <b>${picked !== null ? item.options[picked] : 'None (Skipped)'}</b></p>`
+      : '';
+
+    return `
+      <div class="p-4 rounded-lg border ${isCorrect ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'}">
+        <div class="flex justify-between items-start gap-2 mb-2">
+          <p class="font-semibold text-sm">${idx + 1}. ${item.q}</p>
+          ${badge}
+        </div>
+        ${yourAnswerLine}
+        <p class="text-xs text-emerald-700">Correct Answer: <b>${item.options[item.ans]}</b></p>
+        ${item.exp ? `<p class="text-xs text-slate-500 mt-2 bg-white p-2 rounded border">💡 ${item.exp}</p>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+// ==========================================
+// 6. UNLISTED YOUTUBE LECTURE PLAYER
 // ==========================================
 function renderVideos() {
   const filter = document.getElementById('filter-video-subject')?.value || 'ALL';
@@ -541,14 +695,14 @@ function renderVideos() {
 }
 
 // ==========================================
-// 6. SUBJECT-WISE PROGRESS RENDERER (STUDENT & ADMIN)
+// 7. SUBJECT-WISE PROGRESS RENDERER (STUDENT & ADMIN)
 // ==========================================
 function getExamTitleById(examId) {
   const found = allExams.find((e) => e.id === examId);
   return found ? found.title : 'Exam';
 }
 
-function renderProgressDashboard(results, statsGridId, historyBodyId) {
+function renderProgressDashboard(results, statsGridId, historyBodyId, source = 'mine') {
   const stats = {};
   (results || []).forEach((r) => {
     if (!stats[r.subject]) {
@@ -591,14 +745,34 @@ function renderProgressDashboard(results, statsGridId, historyBodyId) {
         <td class="p-3 text-rose-600">${r.wrong_count}</td>
         <td class="p-3 font-bold">${r.score} / ${r.max_score}</td>
         <td class="p-3 text-slate-400 text-xs">${new Date(r.submitted_at).toLocaleDateString()}</td>
+        <td class="p-3">
+          <button onclick="openPastResultReview('${r.id}', '${source}')" class="px-2.5 py-1 rounded bg-indigo-100 text-indigo-700 text-xs font-medium">Review Mistakes</button>
+        </td>
       </tr>
     `).join('');
   }
 }
 
 // ==========================================
-// 7. ADMIN PANEL (ASSIGNMENT, PROGRESS & PROMPT)
+// 8. ADMIN PANEL (SCHEDULE, ASSIGNMENT, PROGRESS & PROMPT)
 // ==========================================
+function toLocalDateTimeInputValue(dateObj) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+}
+
+function setDefaultExamScheduleInputs() {
+  const startInput = document.getElementById('new-exam-start');
+  const endInput = document.getElementById('new-exam-end');
+  if (startInput && !startInput.value) {
+    startInput.value = toLocalDateTimeInputValue(new Date());
+  }
+  if (endInput && !endInput.value) {
+    const twoHoursLater = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    endInput.value = toLocalDateTimeInputValue(twoHoursLater);
+  }
+}
+
 async function loadStudentsForAdmin() {
   try {
     if (!initSupabaseClient()) return;
@@ -654,6 +828,7 @@ async function loadAdminStudentProgress() {
   const historyWrapper = document.getElementById('admin-student-history-wrapper');
 
   if (!studentId) {
+    adminInspectedResults = [];
     if (summaryEl) summaryEl.innerText = 'Choose a student above to inspect their subject-wise scores and exam attempts.';
     if (statsGrid) statsGrid.innerHTML = '';
     historyWrapper?.classList.add('hidden');
@@ -669,12 +844,12 @@ async function loadAdminStudentProgress() {
       .order('submitted_at', { ascending: false });
     if (error) throw error;
 
-    const list = results || [];
+    adminInspectedResults = results || [];
     if (summaryEl && student) {
-      summaryEl.innerText = `Showing ${list.length} total exam attempt(s) for ${student.full_name} (${student.batch} Batch).`;
+      summaryEl.innerText = `Showing ${adminInspectedResults.length} total exam attempt(s) for ${student.full_name} (${student.batch} Batch).`;
     }
     historyWrapper?.classList.remove('hidden');
-    renderProgressDashboard(list, 'admin-student-stats-grid', 'admin-student-history-body');
+    renderProgressDashboard(adminInspectedResults, 'admin-student-stats-grid', 'admin-student-history-body', 'admin');
   } catch (err) {
     console.error('loadAdminStudentProgress failed:', err);
   }
@@ -769,6 +944,8 @@ async function publishExam() {
     const duration_minutes = parseInt(document.getElementById('new-exam-duration')?.value || '30', 10) || 30;
     const positive_mark = parseFloat(document.getElementById('new-exam-pos')?.value || '1');
     const negative_mark = parseFloat(document.getElementById('new-exam-neg')?.value || '0.25');
+    const rawStart = document.getElementById('new-exam-start')?.value || '';
+    const rawEnd = document.getElementById('new-exam-end')?.value || '';
     const rawJson = (document.getElementById('new-exam-json')?.value || '').trim();
 
     const assigned_students = Array.from(document.querySelectorAll('.assign-student-checkbox:checked'))
@@ -776,6 +953,19 @@ async function publishExam() {
 
     if (!title || !rawJson) {
       alert('Please enter an exam title/chapter and paste the JSON questions.');
+      return;
+    }
+
+    if (!rawStart || !rawEnd) {
+      alert('Please set both the Exam Window Start and End date/time.');
+      return;
+    }
+
+    const available_from = new Date(rawStart).toISOString();
+    const available_until = new Date(rawEnd).toISOString();
+
+    if (new Date(available_until) <= new Date(available_from)) {
+      alert('Exam End date/time must be after the Start date/time.');
       return;
     }
 
@@ -801,6 +991,8 @@ async function publishExam() {
       duration_minutes,
       positive_mark,
       negative_mark,
+      available_from,
+      available_until,
       assigned_students,
       questions
     }]);
@@ -885,7 +1077,7 @@ async function deleteVideo(id) {
 }
 
 // ==========================================
-// 8. BOOTSTRAP LISTENERS & SESSION CHECK
+// 9. BOOTSTRAP LISTENERS & SESSION CHECK
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
   const authForm = document.getElementById('auth-form');
