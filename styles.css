@@ -327,3 +327,19 @@ table { border-collapse: collapse; }
     justify-content: center;
   }
 }
+/* ==========================================
+   FLEX COLUMN HELPERS & CREATOR FOOTER
+   ========================================== */
+.flex-1 { flex: 1 1 auto; }
+.ml-2 { margin-left: 0.5rem; }
+
+#portal-section {
+  flex: 1 0 auto;
+}
+
+.site-footer {
+  margin-top: auto;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+  color: var(--ink-muted);
+}

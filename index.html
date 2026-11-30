@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans min-h-screen">
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
 
   <!-- NAVBAR -->
   <nav id="navbar" class="hidden bg-indigo-700 text-white px-6 py-4 shadow-md flex justify-between items-center">
@@ -25,7 +25,7 @@
   </nav>
 
   <!-- AUTH SCREEN -->
-  <div id="auth-section" class="max-w-md mx-auto mt-16 bg-white p-8 rounded-xl shadow-md border border-slate-200">
+  <div id="auth-section" class="w-full max-w-md mx-auto mt-16 bg-white p-8 rounded-xl shadow-md border border-slate-200">
     <h2 class="text-2xl font-bold text-center text-indigo-700 mb-2">Student & Admin Portal</h2>
     <p class="text-center text-slate-500 text-sm mb-6">Log in or create your batch account</p>
 
@@ -64,7 +64,7 @@
   </div>
 
   <!-- MAIN PORTAL CONTAINER -->
-  <main id="portal-section" class="hidden max-w-5xl mx-auto p-6">
+  <main id="portal-section" class="hidden w-full max-w-5xl mx-auto p-6">
 
     <!-- 1. EXAMS LIST TAB -->
     <section id="view-exams">
@@ -225,6 +225,13 @@
         <button onclick="publishExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2.5 rounded-lg">Publish & Assign Exam</button>
       </div>
 
+      <!-- Re-Open / Edit Existing Exam Windows (Admin Only) -->
+      <div class="bg-white p-6 rounded-xl shadow border">
+        <h2 class="text-xl font-bold text-indigo-700 mb-2">Manage & Re-Open Exam Windows</h2>
+        <p class="text-xs text-slate-500 mb-4">If students missed an exam window, set a new start and end time below and click Re-Open Window.</p>
+        <div id="admin-exam-windows-list" class="space-y-3"></div>
+      </div>
+
       <!-- Individual Student Progress Tracker (Admin Only) -->
       <div class="bg-white p-6 rounded-xl shadow border">
         <div class="flex justify-between items-center mb-4">
@@ -271,6 +278,10 @@
     </section>
 
   </main>
+
+  <footer id="site-footer" class="site-footer text-center text-xs text-slate-500 py-4 px-6 border-t">
+    Created by Susanta Debnath
+  </footer>
 
   <script src="script.js"></script>
 </body>

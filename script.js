@@ -20,7 +20,7 @@ let allStudents = [];
 let myResults = [];
 let adminInspectedResults = [];
 let activeExam = null;
-let currentReviewContext = null; // { exam, result, filter }
+let currentReviewContext = null;
 let examInProgress = false;
 let isSubmittingExam = false;
 let timerInterval = null;
@@ -56,6 +56,13 @@ function formatDateTime(isoStr) {
     hour: '2-digit',
     minute: '2-digit'
   });
+}
+
+function toLocalDateTimeInputValue(isoOrDate) {
+  const dateObj = isoOrDate ? new Date(isoOrDate) : new Date();
+  if (Number.isNaN(dateObj.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
 }
 
 function getExamWindowStatus(exam) {
@@ -198,6 +205,7 @@ async function initSession() {
       onAdminBatchOrSubjectChange();
       updateAdminVideoSubjects();
       setDefaultExamScheduleInputs();
+      renderAdminExamWindows();
     }
 
     switchTab('exams');
@@ -250,6 +258,9 @@ async function loadData() {
 
     renderExams();
     renderVideos();
+    if (isAdminUser(userProfile)) {
+      renderAdminExamWindows();
+    }
   } catch (err) {
     console.error('loadData failed:', err);
   }
@@ -275,6 +286,9 @@ function switchTab(tab) {
 
   if (tab === 'progress') {
     renderProgressDashboard(myResults, 'subject-stats-grid', 'history-table-body', 'mine');
+  }
+  if (tab === 'admin' && isAdminUser(userProfile)) {
+    renderAdminExamWindows();
   }
 }
 
@@ -465,7 +479,6 @@ function startExam(examId) {
     `).join('');
   }
 
-  // Cap remaining time by the exam window deadline if closing sooner than duration
   let secondsLeft = duration * 60;
   if (!admin && windowInfo.endMs) {
     const secsUntilDeadline = Math.floor((windowInfo.endMs - Date.now()) / 1000);
@@ -754,13 +767,8 @@ function renderProgressDashboard(results, statsGridId, historyBodyId, source = '
 }
 
 // ==========================================
-// 8. ADMIN PANEL (SCHEDULE, ASSIGNMENT, PROGRESS & PROMPT)
+// 8. ADMIN PANEL (WINDOWS, ASSIGNMENT, PROGRESS & PROMPT)
 // ==========================================
-function toLocalDateTimeInputValue(dateObj) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
-}
-
 function setDefaultExamScheduleInputs() {
   const startInput = document.getElementById('new-exam-start');
   const endInput = document.getElementById('new-exam-end');
@@ -770,6 +778,87 @@ function setDefaultExamScheduleInputs() {
   if (endInput && !endInput.value) {
     const twoHoursLater = new Date(Date.now() + 2 * 60 * 60 * 1000);
     endInput.value = toLocalDateTimeInputValue(twoHoursLater);
+  }
+}
+
+function renderAdminExamWindows() {
+  const container = document.getElementById('admin-exam-windows-list');
+  if (!container) return;
+
+  if (!allExams.length) {
+    container.innerHTML = '<p class="text-xs text-slate-500">No exams created yet.</p>';
+    return;
+  }
+
+  container.innerHTML = allExams.map((exam) => {
+    const win = getExamWindowStatus(exam);
+    const badge = win.status === 'closed'
+      ? '<span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700">Closed</span>'
+      : win.status === 'upcoming'
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-amber-500 text-slate-900">Upcoming</span>'
+        : '<span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Open</span>';
+
+    const defaultStart = toLocalDateTimeInputValue(new Date());
+    const defaultEnd = toLocalDateTimeInputValue(new Date(Date.now() + 2 * 60 * 60 * 1000));
+
+    return `
+      <div class="p-4 rounded-lg border bg-slate-50 flex flex-col gap-3">
+        <div class="flex justify-between items-center gap-2">
+          <div>
+            <span class="font-bold text-sm">${exam.title}</span>
+            <span class="text-xs text-slate-500 ml-2">${exam.batch} • ${exam.subject}</span>
+          </div>
+          ${badge}
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">New Start Time</label>
+            <input type="datetime-local" id="reopen-start-${exam.id}" value="${exam.available_from ? toLocalDateTimeInputValue(exam.available_from) : defaultStart}" class="w-full border p-2 rounded-lg text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">New End Time</label>
+            <input type="datetime-local" id="reopen-end-${exam.id}" value="${defaultEnd}" class="w-full border p-2 rounded-lg text-xs" />
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" onclick="reopenExamWindow('${exam.id}')" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Re-Open / Update Window</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function reopenExamWindow(examId) {
+  try {
+    if (!initSupabaseClient()) return;
+    const startVal = document.getElementById(`reopen-start-${examId}`)?.value || '';
+    const endVal = document.getElementById(`reopen-end-${examId}`)?.value || '';
+
+    if (!startVal || !endVal) {
+      alert('Please select both a new start time and new end time.');
+      return;
+    }
+
+    const available_from = new Date(startVal).toISOString();
+    const available_until = new Date(endVal).toISOString();
+
+    if (new Date(available_until) <= new Date(available_from)) {
+      alert('End time must be after start time.');
+      return;
+    }
+
+    const { error } = await sb
+      .from('exams')
+      .update({ available_from, available_until })
+      .eq('id', examId);
+
+    if (error) throw error;
+
+    alert('Exam window updated and re-opened for students!');
+    await loadData();
+  } catch (err) {
+    console.error('reopenExamWindow failed:', err);
+    alert(err?.message || 'Could not re-open exam window.');
   }
 }
 
